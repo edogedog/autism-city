@@ -108,6 +108,27 @@ namespace SundownCounty.Vehicles
             busy = false;
         }
 
+        /// <summary>Instantly put the driver back on foot beside the car (loading a save, scripted events).</summary>
+        public void ForceExit()
+        {
+            if (driver == null) return;
+            StopAllCoroutines();
+            var who = driver;
+            vehicle.HasDriver = false; vehicle.Throttle = 0; vehicle.Steer = 0;
+            who.transform.SetParent(null, true);
+            Vector3 exitPos = vehicle.driverExit ? vehicle.driverExit.position : transform.position + transform.right * -2f;
+            var motor = who.GetComponent<PlayerMotor>();
+            var cc = who.GetComponent<CharacterController>();
+            var interactor = who.GetComponent<PlayerInteractor>();
+            SetVisible(who, true);
+            if (cc) cc.enabled = true;
+            if (motor) { motor.enabled = true; motor.Teleport(exitPos + Vector3.up * 0.05f, Quaternion.LookRotation(Vector3.ProjectOnPlane(transform.forward, Vector3.up))); }
+            if (interactor) interactor.Suppressed = false;
+            var cam = FindAnyObjectByType<ThirdPersonCamera>(); if (cam) cam.SetOnFoot();
+            driver = null; busy = false;
+            GameEvents.RaiseVehicleExited(who, gameObject);
+        }
+
         static IEnumerator Move(Transform t, Vector3 a, Quaternion ra, Vector3 b, Quaternion rb, float dur)
         {
             for (float e = 0; e < dur; e += Time.deltaTime)

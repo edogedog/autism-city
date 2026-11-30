@@ -52,6 +52,7 @@ namespace SundownCounty.EditorTools
             EditorSceneManager.OpenScene(SundownWorldBuilder.ScenePath);
             SessionState.SetBool(Key, true);
             SessionState.SetString("Sundown.SmokeTest.Focus", focus);
+            PlayerPrefs.SetInt("Sundown.SkipTitle", 1); PlayerPrefs.Save(); // start straight in-game
             EditorApplication.playModeStateChanged -= OnPlayMode;
             EditorApplication.playModeStateChanged += OnPlayMode;
             EditorApplication.EnterPlaymode();

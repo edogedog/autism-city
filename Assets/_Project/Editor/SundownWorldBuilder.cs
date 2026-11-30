@@ -84,6 +84,7 @@ SetupProjectLayersAndAreas();
             BuildMissionOne();
             BuildWeapons();
             BuildPolice();
+            BuildSaveMenusAndMap();
 
             dayNight.nightEmissiveMaterials = new[] { Mat("WindowLit", new Color(0.12f, 0.14f, 0.18f), 0.95f, 0.1f, new Color(1.1f, 0.8f, 0.45f)),
                 Mat("NeonPink", new Color(1f, 0.2f, 0.6f), 0.8f, 0, new Color(6f, 0.6f, 3f)),
@@ -694,7 +695,7 @@ SetupProjectLayersAndAreas();
                 Vehicle(pickup, t, new Vector3(-62, Curb + 0.05f, -45), 90f),    // residential alley
                 Vehicle(police, t, new Vector3(28, Curb + 0.05f, -24), 180f),    // gun store lot (kept off traffic lanes)
             };
-            foreach (var v in list) ConfigureVehicleForWorld(v.gameObject);
+            for (int i = 0; i < list.Count; i++) { ConfigureVehicleForWorld(list[i].gameObject); list[i].persistentId = $"world_{i}_{list[i].definition.name}"; }
             return list;
         }
 

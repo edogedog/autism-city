@@ -46,6 +46,17 @@ namespace SundownCounty.Missions
 
         public MissionBase Get(string id) { foreach (var m in missions) if (m && m.missionId == id) return m; return null; }
 
+        /// <summary>Restore mission progress from a save.</summary>
+        public void ApplySave(IEnumerable<string> completed, string active, int checkpoint)
+        {
+            if (Active) { Active.Abort(); Active = null; }
+            Completed.Clear();
+            foreach (var c in completed) Completed.Add(c);
+            SetMarker(null); SetObjective("");
+            if (!string.IsNullOrEmpty(active) && !Completed.Contains(active)) StartMission(active, checkpoint);
+            else if (!string.IsNullOrEmpty(autoStartMission) && !Completed.Contains(autoStartMission)) StartMission(autoStartMission);
+        }
+
         public void StartMission(string id, int checkpoint = 0)
         {
             var m = Get(id);

@@ -10,6 +10,7 @@ namespace SundownCounty.Core
     {
         public const int Vehicle = 8;
         public const int Pedestrian = 9;
+        public const int MapOnly = 10;     // minimap blips / GPS (gameplay camera never renders this layer)
         public const int NavRoadArea = 3; // NavMesh area index for roads (high cost -> pedestrians use crosswalks)
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]

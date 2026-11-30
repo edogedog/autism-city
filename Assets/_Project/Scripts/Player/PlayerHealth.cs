@@ -45,6 +45,7 @@ namespace SundownCounty.Player
         }
 
         public void Heal(float amount) { if (IsAlive) Health = Mathf.Min(maxHealth, Health + amount); }
+        public void SetHealth(float value) { Health = Mathf.Clamp(value, 1f, maxHealth); }
 
         IEnumerator DieRoutine()
         {

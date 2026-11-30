@@ -119,3 +119,11 @@
   with stars; shoots your car if you're driving); can be shot (AttackCop/KillCop) or run over.
 - Missions: getting busted fails the mission and retries from the checkpoint. Civilians now report assault/murder (incl. hit-and-run).
 - Test harness: exceptions inside a step fail the run once instead of looping; focused modes `RunRobbery`, `RunTraffic`, `RunPolice`.
+
+## Session 3e — save/load, menus, minimap (IN PROGRESS at usage limit)
+- Implemented, compiles (0 errors/warnings), scene validates: JSON `SaveManager` (position, health, cash, weapons/ammo, missions + checkpoint,
+  time of day, persistent world vehicles; cars left at the safehouse are flagged owned), safehouse `SavePoint` (E to save), title screen
+  (New Game / Continue / Quit), pause menu on Esc (Resume / Save / Load / Settings / Quit to title), settings (quality, volume, mouse
+  sensitivity; PlayerPrefs), rotating minimap + full map on M with player/objective/police blips and a GPS route along the road graph.
+- Regression smoke test re-run after these changes (see commit message for result).
+- **Not yet verified by automated tests:** save→load round trip, pause/settings buttons, minimap rendering/visuals. Next step: add those checks.

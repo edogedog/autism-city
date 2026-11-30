@@ -21,6 +21,9 @@ namespace SundownCounty.Vehicles
     public class VehicleController : MonoBehaviour, IDamageable
     {
         public VehicleDefinition definition;
+        [Tooltip("Set for hand-placed world vehicles so the save system can persist them.")]
+        public string persistentId;
+        public bool Owned { get; set; }
         public VehicleWheel[] wheels;
         public Light[] headlights;
         public Renderer[] brakeLightRenderers;
@@ -195,5 +198,6 @@ namespace SundownCounty.Vehicles
         }
 
         public void Repair() { Health = definition ? definition.maxHealth : 1000f; }
+        public void SetHealth(float h) { Health = Mathf.Max(0f, h); }
     }
 }

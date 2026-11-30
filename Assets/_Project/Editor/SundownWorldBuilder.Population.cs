@@ -34,6 +34,7 @@ namespace SundownCounty.EditorTools
                 {
                     SetName(layers, GameLayers.Vehicle, "Vehicle");
                     SetName(layers, GameLayers.Pedestrian, "Pedestrian");
+                    SetName(layers, GameLayers.MapOnly, "MapOnly");
                     so.ApplyModifiedPropertiesWithoutUndo();
                 }
             }
