@@ -40,6 +40,8 @@ namespace SundownCounty.Player
         public float PlanarSpeed => new Vector3(velocity.x, 0, velocity.z).magnitude;
         public bool IsCrouching { get; private set; }
         public bool IsAiming { get; private set; }
+        /// <summary>Face the camera direction without slowing down (hip-firing).</summary>
+        public bool FaceCameraOverride { get; set; }
         /// <summary>Grounded with a short grace period (CharacterController.isGrounded flickers frame to frame).</summary>
         public bool IsGrounded => controller.isGrounded || Time.time - lastGroundedTime < groundedGrace;
         public float groundedGrace = 0.15f;
@@ -127,7 +129,7 @@ namespace SundownCounty.Player
             controller.Move(velocity * dt);
 
             // Facing: toward camera while aiming, otherwise toward movement.
-            Vector3 face = IsAiming ? fwd : new Vector3(velocity.x, 0, velocity.z);
+            Vector3 face = (IsAiming || FaceCameraOverride) ? fwd : new Vector3(velocity.x, 0, velocity.z);
             if (face.sqrMagnitude > 0.04f)
             {
                 Quaternion want = Quaternion.LookRotation(face.normalized, Vector3.up);

@@ -37,6 +37,8 @@ namespace SundownCounty.Combat
         void Update()
         {
             if (!motor || !motor.enabled) return;
+            var guns = GetComponent<SundownCounty.Weapons.PlayerWeapons>();
+            if (guns && guns.IsArmed) return;
             if (input.AttackPressed && !input.Aim && Time.time >= nextPunch && motor.State != MoveState.Swim)
             {
                 nextPunch = Time.time + cooldown;

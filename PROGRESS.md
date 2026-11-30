@@ -83,3 +83,10 @@
 - Rival crew named "Perros" (from Don's line); no subtitles for the cutscene (lines are in the recording only).
 - "Famous line" wasn't specified → `NPCLines.SignatureLine` (one constant, change freely).
 - Character animation is keyframed poses on the primitive rigs (no imported Animator clips exist yet); Timeline drives audio + cameras, actors are sampled from it.
+
+## Session 3b — player weapons, Sundown Arms shop, traffic deadlock fix
+- Verified: smoke test **37/37 PASS** (adds: buy pistol with keys $300→$100, shop closes/input returns, 3 shots use 3 rounds, bullets damage a parked car 1000→922, R reloads 12/33, no gridlocked traffic over 15 s).
+- Weapons: `WeaponDefinition` assets — Pistol $200, Pump Shotgun $650, Micro SMG $900, Assault Rifle $1500 (ammo per mag $40–90). `PlayerWeapons`: 1–4 / Q switch, 0 or ` holster, LMB fire (hold for SMG/rifle), RMB aim, R reload, crosshair-accurate shots traced from the muzzle (walls block), recoil, muzzle flash light, pooled impacts (dust/blood + bullet holes), synthesized gunshots per weapon. Gunfire scares civilians (Danger 35 m) and raises `PlayerWeapons.ShotFired` for the wanted system.
+- Shop: E at Sundown Arms → panel with prices/owned state; 1–4 buys gun or a magazine; E/Esc leaves; movement frozen while shopping.
+- HUD: crosshair, ammo/reserve/RELOADING, shop panel.
+- Traffic: honest stuck detection (only waiting at a red counts as legit; queues behind a red propagate), deadlock breaker (blocked by a non-waiting traffic car >5 s → creep 2.5 s ignoring cars, never through a red, never through people).

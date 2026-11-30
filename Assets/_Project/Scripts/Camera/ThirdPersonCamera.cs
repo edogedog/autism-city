@@ -66,6 +66,14 @@ namespace SundownCounty.CameraSystem
         public void SetOnFoot() { vehicle = null; transitionBlend = 0f; }
         public float Yaw => yaw;
 
+        /// <summary>Weapon recoil: kick the view up (and a little sideways).</summary>
+        public void AddRecoil(float pitchUp, float yawJitter)
+        {
+            pitch = Mathf.Clamp(pitch - pitchUp, minPitch, maxPitch);
+            yaw += yawJitter;
+            lastManualLook = Time.time;
+        }
+
         /// <summary>Place the camera behind a target immediately (after cutscenes / respawns) — no swoop from the old spot.</summary>
         public void SnapBehind(Transform t)
         {

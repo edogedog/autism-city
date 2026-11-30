@@ -185,8 +185,8 @@ namespace SundownCounty.EditorTools
                         Next();
                     }
                     break;
-                case 11: // after 10 s: are cars driving and people walking?
-                    if (Elapsed > 10f)
+                case 11: // after 15 s: are cars driving and people walking? (a full red phase is ~16.5 s)
+                    if (Elapsed > 15f)
                     {
                         int carsMoved = 0, pedsMoved = 0, carsUpright = 0;
                         foreach (var kv in trafficStart)
@@ -198,10 +198,12 @@ namespace SundownCounty.EditorTools
                         foreach (var kv in pedStart)
                             if (kv.Key && kv.Key.isActiveAndEnabled && Vector3.Distance(kv.Value, kv.Key.transform.position) > 3f) pedsMoved++;
                         Check("Traffic spawned", trafficStart.Count >= 8, $"{trafficStart.Count} AI cars");
-                        Check("Traffic drives (>15 m in 10 s)", carsMoved >= trafficStart.Count * 0.6f, $"{carsMoved}/{trafficStart.Count} moved");
+                        int stuck = 0; foreach (var kv in trafficStart) if (kv.Key && kv.Key.isActiveAndEnabled && kv.Key.IsStuck) stuck++;
+                        Check("Traffic drives (>15 m in 15 s)", carsMoved >= trafficStart.Count * 0.6f, $"{carsMoved}/{trafficStart.Count} moved");
+                        Check("No gridlocked traffic", stuck == 0, $"{stuck} stuck >15 s");
                         Check("Traffic stays upright", carsUpright == trafficStart.Count, $"{carsUpright}/{trafficStart.Count} upright");
                         Check("Pedestrians spawned", pedStart.Count >= 15, $"{pedStart.Count} civilians");
-                        Check("Pedestrians walk (>3 m in 10 s)", pedsMoved >= pedStart.Count * 0.5f, $"{pedsMoved}/{pedStart.Count} moved");
+                        Check("Pedestrians walk (>3 m in 15 s)", pedsMoved >= pedStart.Count * 0.5f, $"{pedsMoved}/{pedStart.Count} moved");
                         Next();
                     }
                     break;
@@ -347,12 +349,68 @@ namespace SundownCounty.EditorTools
                         var wallet = player.GetComponent<SundownCounty.Economy.PlayerWallet>();
                         var mm = SundownCounty.Missions.MissionManager.Instance;
                         Check("Mission passed, Don pays $300", mm && mm.Completed.Contains("doncul_intro") && wallet && wallet.Money == 300, $"completed={(mm ? mm.Completed.Contains("doncul_intro") : false)} money={(wallet ? wallet.Money : -1)}");
+                        // Walk up to Sundown Arms.
+                        player.Teleport(new Vector3(-2f, 0.2f, -10.6f), Quaternion.Euler(0, 180, 0));
+                        Next();
+                    }
+                    break;
+                // ------------------------------------------------ weapons + gun shop
+                case 23:
+                    if (Elapsed < 0.5f) Press();
+                    else if (Elapsed < 0.6f) Press(UnityEngine.InputSystem.Key.E);
+                    else if (Elapsed < 0.7f) Press();
+                    else if (Elapsed < 0.9f) { }
+                    else if (Elapsed < 1.0f) Press(UnityEngine.InputSystem.Key.Digit1);   // buy pistol
+                    else if (Elapsed < 1.1f) Press();
+                    else if (Elapsed < 1.3f) { }
+                    else if (Elapsed < 1.4f) Press(UnityEngine.InputSystem.Key.Escape);   // leave
+                    else if (Elapsed < 1.5f) Press();
+                    else if (Elapsed > 2.0f)
+                    {
+                        var wallet = player.GetComponent<SundownCounty.Economy.PlayerWallet>();
+                        weapons = player.GetComponent<SundownCounty.Weapons.PlayerWeapons>();
+                        var shop = Object.FindAnyObjectByType<SundownCounty.Economy.GunShop>();
+                        Check("Gun shop: buy pistol with keys ($300 -> $100)", weapons.IsArmed && weapons.Current.def.id == "pistol" && wallet.Money == 100,
+                            $"armed={weapons.IsArmed} money={wallet.Money}");
+                        Check("Shop closes and movement returns", shop && !shop.IsOpen && PlayerInputReader.InputEnabled, $"open={(shop ? shop.IsOpen : true)} input={PlayerInputReader.InputEnabled}");
+                        // Line up on the parked Caldera GT from 6 m and snap the camera behind.
+                        foreach (var v in Object.FindObjectsByType<VehicleController>())
+                            if (v.definition && v.definition.displayName == "Caldera GT" && v.GetComponent<SundownCounty.Traffic.TrafficDriver>() == null) car = v;
+                        Vector3 cp = car.transform.position;
+                        Vector3 stand = cp + new Vector3(0, 0, -7f);
+                        player.Teleport(new Vector3(stand.x, 0.2f, stand.z), Quaternion.LookRotation(Flat(cp - stand)));
+                        Object.FindAnyObjectByType<SundownCounty.CameraSystem.ThirdPersonCamera>().SnapBehind(player.transform);
+                        carHealth = car.Health;
+                        Next();
+                    }
+                    break;
+                case 24: // fire 3 shots with the virtual gamepad
+                    {
+                        float e = Elapsed;
+                        bool down = (e > 0.3f && e < 0.35f) || (e > 0.7f && e < 0.75f) || (e > 1.1f && e < 1.15f);
+                        InputSystem.QueueStateEvent(pad, down ? new GamepadState().WithButton(GamepadButton.West) : new GamepadState());
+                        if (e > 1.8f)
+                        {
+                            var w = weapons.Current;
+                            Check("Pistol fires: ammo used", w.mag == w.def.magSize - 3, $"mag {w.mag}/{w.def.magSize}");
+                            Check("Bullets damage the target car", car.Health < carHealth, $"car health {carHealth:0} -> {car.Health:0}");
+                            Next();
+                        }
+                    }
+                    break;
+                case 25: // reload with R
+                    if (Elapsed < 0.1f) Press(UnityEngine.InputSystem.Key.R);
+                    else if (Elapsed < 0.2f) Press();
+                    else if (Elapsed > 2.0f)
+                    {
+                        var w = weapons.Current;
+                        Check("R reloads from reserve", w.mag == w.def.magSize && w.reserve == w.def.startReserve - 3, $"mag {w.mag}, reserve {w.reserve}");
                         Check("No errors/exceptions during play", errors.Count == 0, errors.Count == 0 ? "clean log" : errors[0]);
                         Finish();
                     }
                     break;
             }
-            if ((float)EditorApplication.timeSinceStartup - startTime > 240f) { Check("Timeout", false, $"test took > 240 s (stuck at step {step})"); Finish(); }
+            if ((float)EditorApplication.timeSinceStartup - startTime > 260f) { Check("Timeout", false, $"test took > 260 s (stuck at step {step})"); Finish(); }
         }
 
         static SundownCounty.Cinematics.CutsceneDirector cutscene;
@@ -361,6 +419,8 @@ namespace SundownCounty.EditorTools
         static float csStart, targetHealth;
         static bool shotChecked, afterThrowChecked;
         static Gamepad pad;
+        static SundownCounty.Weapons.PlayerWeapons weapons;
+        static float carHealth;
 
         static void Heal() { var h = player ? player.GetComponent<PlayerHealth>() : null; if (h) h.Heal(1000f); }
 

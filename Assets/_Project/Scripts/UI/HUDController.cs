@@ -18,6 +18,7 @@ namespace SundownCounty.UI
         public PlayerHealth health;
         public Text promptText, clockText, speedText, healthText, noticeText, controlsText;
         public Text cashText, objectiveText, bannerText, arrowDistanceText;
+        public Text crosshairText, ammoText, shopText;
         public RectTransform objectiveArrow;
         public Image letterboxTop, letterboxBottom, fade;
         public GameObject gameplayGroup;     // everything hidden during cutscenes
@@ -50,7 +51,21 @@ namespace SundownCounty.UI
             GameEvents.CutsceneFinished -= OnCutsceneFinished;
         }
 
-        void Start() { if (health) player = health.transform; }
+        SundownCounty.Weapons.PlayerWeapons weapons;
+        void Start()
+        {
+            if (health) player = health.transform;
+            weapons = player ? player.GetComponent<SundownCounty.Weapons.PlayerWeapons>() : null;
+            SundownCounty.Economy.GunShop.ShopTextChanged += OnShopText;
+            if (shopText) shopText.transform.parent.gameObject.SetActive(false);
+        }
+        void OnDestroy() { SundownCounty.Economy.GunShop.ShopTextChanged -= OnShopText; }
+        void OnShopText(string s)
+        {
+            if (!shopText) return;
+            shopText.text = s;
+            shopText.transform.parent.gameObject.SetActive(!string.IsNullOrEmpty(s));
+        }
 
         void OnEnter(GameObject d, GameObject v) { if (d.CompareTag("Player")) currentVehicle = v.GetComponent<VehicleController>(); }
         void OnExit(GameObject d, GameObject v) { if (d.CompareTag("Player")) currentVehicle = null; }
@@ -104,6 +119,11 @@ namespace SundownCounty.UI
             if (healthText && health) healthText.text = $"♥ {health.Health:0}";
             if (noticeText && Time.time > noticeUntil) noticeText.text = "";
             if (bannerText) bannerText.gameObject.SetActive(Time.time < bannerUntil);
+
+            // Weapon HUD.
+            var w = weapons ? weapons.Current : null;
+            if (ammoText) ammoText.text = w == null ? "" : (weapons.IsReloading ? $"{w.def.displayName.ToUpper()}  <color=#fc6>RELOADING</color>" : $"{w.def.displayName.ToUpper()}  {w.mag} <size=22>/ {w.reserve}</size>");
+            if (crosshairText) crosshairText.enabled = w != null && !currentVehicle;
 
             // Marker arrow: points from the camera's view toward the objective, with distance.
             var target = MissionManager.CurrentTarget;

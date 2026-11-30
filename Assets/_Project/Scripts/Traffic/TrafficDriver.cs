@@ -19,6 +19,7 @@ namespace SundownCounty.Traffic
         public bool IsStuck => stuckTime > 15f;
         public bool IsFlipped => flippedTime > 3f;
         public bool Released { get; private set; }  // carjacked / no longer traffic
+        public bool WaitingAtSignal { get; private set; }
 
         VehicleController car;
         TrafficNetwork net;
@@ -27,7 +28,7 @@ namespace SundownCounty.Traffic
         bool turning;
         readonly List<Vector3> path = new List<Vector3>();
         int pathIdx;
-        float stuckTime, flippedTime;
+        float stuckTime, flippedTime, blockedByCarTime, nudgeUntil;
         System.Random rng;
         readonly RaycastHit[] hits = new RaycastHit[16];
 
@@ -67,7 +68,9 @@ namespace SundownCounty.Traffic
             Vector3 pos = transform.position; pos.y = 0;
             float speed = Mathf.Max(0f, car.ForwardSpeed);
             float desired = turning ? turnSpeed : cruiseSpeed;
-            bool holding = false;
+            bool holding = false;      // legitimately waiting at a red light (doesn't count as stuck)
+            bool nudging = Time.time < nudgeUntil;
+            bool redAhead = false;
 
             if (!turning)
             {
@@ -76,6 +79,7 @@ namespace SundownCounty.Traffic
                 float distToEnd = Vector3.Dot(end - pos, dir);
                 var sig = net.junctions[to].signal;
                 bool red = sig && !sig.CanGo(dir);
+                redAhead = red && distToEnd > 0.5f;
                 if (red && distToEnd > 0.5f)
                 {
                     // Stop smoothly at the line (don't slam on brakes for a yellow when too close).
@@ -114,19 +118,28 @@ namespace SundownCounty.Traffic
             Vector3 origin = transform.position + fwd * (halfLen - 0.4f) + Vector3.up * 0.9f;
             int n = Physics.BoxCastNonAlloc(origin, new Vector3(halfW, 0.45f, 0.3f), fwd, hits, transform.rotation, look, ~0, QueryTriggerInteraction.Ignore);
             float nearest = float.MaxValue;
+            TrafficDriver nearestDriver = null;
             for (int i = 0; i < n; i++)
             {
                 var c = hits[i].collider;
                 if (c.transform.IsChildOf(transform)) continue;
                 bool dynamic = hits[i].rigidbody != null || c is CharacterController;
                 if (!dynamic) continue;
-                if (hits[i].distance < nearest) nearest = hits[i].distance;
+                var other = hits[i].rigidbody ? hits[i].rigidbody.GetComponent<TrafficDriver>() : null;
+                // Deadlock breaker: while nudging, ignore other traffic cars (never people or the player).
+                if (nudging && other) continue;
+                if (hits[i].distance < nearest) { nearest = hits[i].distance; nearestDriver = other; }
             }
-            if (nearest < float.MaxValue)
-            {
-                desired = Mathf.Min(desired, Mathf.Sqrt(2f * 6f * Mathf.Max(0f, nearest - 2.5f)));
-                if (nearest < 3f) holding = true;
-            }
+            if (nearest < float.MaxValue) desired = Mathf.Min(desired, Mathf.Sqrt(2f * 6f * Mathf.Max(0f, nearest - 2.5f)));
+
+            // Queue propagation: stuck behind someone waiting for a green = also waiting for a green.
+            bool queued = nearest < 4f && nearestDriver && nearestDriver.WaitingAtSignal;
+            WaitingAtSignal = holding || queued;
+            // A real standoff: blocked by another traffic car that is NOT just waiting for the light.
+            bool standoff = nearest < 3f && nearestDriver && !nearestDriver.WaitingAtSignal && !redAhead;
+            blockedByCarTime = standoff ? blockedByCarTime + Time.deltaTime : 0f;
+            if (blockedByCarTime > 5f && !nudging) { nudgeUntil = Time.time + 2.5f; blockedByCarTime = 0f; nudging = true; }
+            if (nudging && !redAhead) desired = Mathf.Max(desired, 3f);
 
             // Steering: pure pursuit on the path.
             Vector3 target = LookAhead(pos, Mathf.Clamp(speed * 0.9f, 4.5f, 12f));
@@ -147,7 +160,7 @@ namespace SundownCounty.Traffic
             }
 
             // Health checks for the manager.
-            stuckTime = (speed < 0.3f && !holding) ? stuckTime + Time.deltaTime : 0f;
+            stuckTime = (speed < 0.3f && !WaitingAtSignal) ? stuckTime + Time.deltaTime : 0f;
             flippedTime = transform.up.y < 0.3f ? flippedTime + Time.deltaTime : 0f;
         }
 

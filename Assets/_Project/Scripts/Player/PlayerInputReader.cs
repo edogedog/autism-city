@@ -32,6 +32,11 @@ namespace SundownCounty.Player
         public bool LightsPressed { get; private set; }
         public bool TimeSkipHeld { get; private set; }
         public bool AttackPressed { get; private set; }
+        public bool AttackHeld { get; private set; }
+        public bool ReloadPressed { get; private set; }
+        public bool NextWeaponPressed { get; private set; }
+        /// <summary>-1 = none this frame, 0 = fists, 1..4 = weapon slots.</summary>
+        public int SlotPressed { get; private set; } = -1;
 
         void Update()
         {
@@ -43,14 +48,17 @@ namespace SundownCounty.Player
             {
                 Move = Look = Vector2.zero; Zoom = 0;
                 Sprint = Walk = Aim = Handbrake = JumpPressed = CrouchPressed = InteractPressed =
-                    VehiclePressed = RecenterPressed = WidePressed = LightsPressed = TimeSkipHeld = AttackPressed = false;
+                    VehiclePressed = RecenterPressed = WidePressed = LightsPressed = TimeSkipHeld = AttackPressed = AttackHeld = ReloadPressed = NextWeaponPressed = false;
+                SlotPressed = -1;
                 return;
             }
 
             Vector2 move = Vector2.zero, look = Vector2.zero;
             float zoom = 0;
             bool sprint = false, walk = false, aim = false, hb = false, jump = false, crouch = false,
-                 interact = false, veh = false, rec = false, wide = false, lights = false, skip = false, attack = false;
+                 interact = false, veh = false, rec = false, wide = false, lights = false, skip = false, attack = false,
+                 attackHeld = false, reload = false, nextW = false;
+            int slot = -1;
 
             if (kb != null)
             {
@@ -69,6 +77,13 @@ namespace SundownCounty.Player
                 wide |= kb.vKey.wasPressedThisFrame;
                 lights |= kb.lKey.wasPressedThisFrame;
                 skip |= kb.tKey.isPressed;
+                reload |= kb.rKey.wasPressedThisFrame;
+                nextW |= kb.qKey.wasPressedThisFrame;
+                if (kb.digit1Key.wasPressedThisFrame) slot = 1;
+                if (kb.digit2Key.wasPressedThisFrame) slot = 2;
+                if (kb.digit3Key.wasPressedThisFrame) slot = 3;
+                if (kb.digit4Key.wasPressedThisFrame) slot = 4;
+                if (kb.digit0Key.wasPressedThisFrame || kb.backquoteKey.wasPressedThisFrame) slot = 0;
             }
             if (mouse != null && Cursor.lockState == CursorLockMode.Locked)
             {
@@ -76,6 +91,7 @@ namespace SundownCounty.Player
                 aim |= mouse.rightButton.isPressed;
                 zoom += mouse.scroll.ReadValue().y;
                 attack |= mouse.leftButton.wasPressedThisFrame;
+                attackHeld |= mouse.leftButton.isPressed;
             }
             if (pad != null)
             {
@@ -91,6 +107,9 @@ namespace SundownCounty.Player
                 rec |= pad.dpad.down.wasPressedThisFrame;
                 wide |= pad.selectButton.wasPressedThisFrame;
                 attack |= pad.rightTrigger.wasPressedThisFrame || pad.buttonWest.wasPressedThisFrame;
+                attackHeld |= pad.rightTrigger.isPressed || pad.buttonWest.isPressed;
+                reload |= pad.dpad.left.wasPressedThisFrame;
+                nextW |= pad.rightShoulder.wasPressedThisFrame;
             }
 
             Move = Vector2.ClampMagnitude(move, 1f);
@@ -99,6 +118,7 @@ namespace SundownCounty.Player
             Sprint = sprint; Walk = walk; Aim = aim; Handbrake = hb;
             JumpPressed = jump; CrouchPressed = crouch; InteractPressed = interact; VehiclePressed = veh;
             RecenterPressed = rec; WidePressed = wide; LightsPressed = lights; TimeSkipHeld = skip; AttackPressed = attack;
+            AttackHeld = attackHeld; ReloadPressed = reload; NextWeaponPressed = nextW; SlotPressed = slot;
 
             // Cursor: click to capture, Escape to release (pause menu comes in the UI phase).
             if (mouse != null && mouse.leftButton.wasPressedThisFrame) Cursor.lockState = CursorLockMode.Locked;
