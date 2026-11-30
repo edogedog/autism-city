@@ -1,0 +1,43 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: acc68cd51c2ac6a43ad687e4b2e9712c, type: 3}
+  m_Name: Vehicle_CalderaGT
+  m_EditorClassIdentifier: Assembly-CSharp::SundownCounty.Vehicles.VehicleDefinition
+  displayName: Caldera GT
+  bodyStyle: 0
+  paint: {r: 1, g: 0.38, b: 0.08, a: 1}
+  price: 95000
+  length: 4.5
+  width: 1.95
+  bodyHeight: 0.55
+  cabinHeight: 0.5
+  wheelRadius: 0.36
+  wheelbase: 2.7
+  mass: 1350
+  motorTorque: 3200
+  brakeTorque: 3509.9998
+  handbrakeTorque: 6075
+  maxSteerAngle: 32
+  highSpeedSteerAngle: 12
+  topSpeedKmh: 245
+  allWheelDrive: 0
+  centerOfMassHeight: -0.35
+  downforce: 40
+  forwardGrip: 1.6
+  sidewaysGrip: 2.1
+  handbrakeRearGrip: 0.45
+  suspensionDistance: 0.22
+  suspensionSpring: 33750
+  suspensionDamper: 4320
+  maxHealth: 1000
+  engineBasePitch: 0.8
+  engineMaxPitch: 2.3
