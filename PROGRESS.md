@@ -103,3 +103,19 @@
   3. Missed turn waypoints caused circling → waypoints behind the car count as passed; off-route cars (>8–10 m) are recycled when unseen.
   4. Intersection jams → left turns yield to oncoming traffic, "don't block the box" exit check, all-red 2.5 s, standoff right-of-way, reverse-and-retry when hung on static obstacles.
 - Street lamps moved out of the old dead-end turnarounds. Smoke test has focused modes: `RunRobbery`, `RunTraffic`.
+
+## Session 3d — police + 5-star wanted system
+- Verified: full smoke test **40/40 PASS** (robbery → 2★, police respond); focused police test (`RunPolice`): crime report → 2★ · cruisers route in and
+  park on the nearest street · officers deploy and open fire · escaping out of the search zone clears the stars · 1★ unarmed arrest → BUSTED
+  (−$100, released at the County Sheriff substation, stars cleared).
+- `WantedSystem`: crimes count only when witnessed (civilians in view report after 2.5 s; police see/hear immediately; robberies always reported).
+  Stars: gunfire/assault/carjack 1★, robbery/murder 2★ (repeat murders escalate), attacking a cop 3★, killing cops 4★+. Police hunt the
+  **last known position**; stars clear after staying unseen *outside the search zone* (35 + 15/★ m) for 10 + 6/★ s. HUD stars flash while searching.
+- `PoliceManager`: 1 cruiser per star (max 4), 4★+ mixes in faster SUV units; spawn out of sight on the road graph, recycled when the heat is off.
+- `PoliceUnit`: Dijkstra routing on the road graph (planned from the junction ahead), direct pursuit + ramming when chasing the player's car,
+  parks on the nearest road point and deploys 2 officers when the suspect is on foot, shoves through traffic after 1.5 s (never through people),
+  reverse-unstick, siren + flashing lightbar, can be carjacked (counts as attacking a cop).
+- `PoliceOfficer`: arrest at 1★ vs an unarmed player on foot (2.5 s in range → BUSTED); otherwise holds a firing distance and shoots (accuracy grows
+  with stars; shoots your car if you're driving); can be shot (AttackCop/KillCop) or run over.
+- Missions: getting busted fails the mission and retries from the checkpoint. Civilians now report assault/murder (incl. hit-and-run).
+- Test harness: exceptions inside a step fail the run once instead of looping; focused modes `RunRobbery`, `RunTraffic`, `RunPolice`.

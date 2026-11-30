@@ -18,7 +18,8 @@ namespace SundownCounty.UI
         public PlayerHealth health;
         public Text promptText, clockText, speedText, healthText, noticeText, controlsText;
         public Text cashText, objectiveText, bannerText, arrowDistanceText;
-        public Text crosshairText, ammoText, shopText;
+        public Text crosshairText, ammoText, shopText, wantedText;
+        int stars;
         public RectTransform objectiveArrow;
         public Image letterboxTop, letterboxBottom, fade;
         public GameObject gameplayGroup;     // everything hidden during cutscenes
@@ -37,6 +38,8 @@ namespace SundownCounty.UI
             GameEvents.ObjectiveChanged += OnObjective;
             GameEvents.MissionEnded += OnMissionEnded;
             GameEvents.CutsceneStarted += OnCutsceneStarted;
+            GameEvents.WantedChanged += OnWanted;
+            GameEvents.PlayerBusted += OnBusted;
             GameEvents.CutsceneFinished += OnCutsceneFinished;
         }
         void OnDisable()
@@ -48,6 +51,8 @@ namespace SundownCounty.UI
             GameEvents.ObjectiveChanged -= OnObjective;
             GameEvents.MissionEnded -= OnMissionEnded;
             GameEvents.CutsceneStarted -= OnCutsceneStarted;
+            GameEvents.WantedChanged -= OnWanted;
+            GameEvents.PlayerBusted -= OnBusted;
             GameEvents.CutsceneFinished -= OnCutsceneFinished;
         }
 
@@ -82,6 +87,8 @@ namespace SundownCounty.UI
             else Banner("MISSION FAILED", new Color(0.9f, 0.25f, 0.2f), 3.5f);
         }
         void OnCutsceneStarted(string id) { cinematic = true; }
+        void OnWanted(int s) { stars = s; }
+        void OnBusted(GameObject p) { Banner("BUSTED", new Color(0.35f, 0.6f, 1f), 3.5f); fadeAlpha = 1f; }
         void OnCutsceneFinished(string id) { cinematic = false; fadeAlpha = 1f; }
 
         public void Notify(string msg, float seconds) { if (noticeText) { noticeText.text = msg; noticeUntil = Time.time + seconds; } }
@@ -119,6 +126,17 @@ namespace SundownCounty.UI
             if (healthText && health) healthText.text = $"♥ {health.Health:0}";
             if (noticeText && Time.time > noticeUntil) noticeText.text = "";
             if (bannerText) bannerText.gameObject.SetActive(Time.time < bannerUntil);
+
+            // Wanted stars (flash while the police are searching for you).
+            if (wantedText)
+            {
+                var ws = SundownCounty.Police.WantedSystem.Instance;
+                bool searching = ws && stars > 0 && !ws.PlayerSeen;
+                bool blink = searching && Mathf.Repeat(Time.time * 2f, 1f) < 0.35f;
+                var sb = new System.Text.StringBuilder();
+                for (int i = 0; i < 5; i++) sb.Append(i < stars && !blink ? "<color=#ffd84a>★</color>" : "<color=#ffffff40>★</color>");
+                wantedText.text = stars > 0 ? sb.ToString() : "";
+            }
 
             // Weapon HUD.
             var w = weapons ? weapons.Current : null;

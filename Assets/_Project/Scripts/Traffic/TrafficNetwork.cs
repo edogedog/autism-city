@@ -81,6 +81,58 @@ namespace SundownCounty.Traffic
             }
         }
 
+        /// <summary>Closest point on any road centre line (where police park to go in on foot).</summary>
+        public Vector3 NearestRoadPoint(Vector3 p)
+        {
+            Vector3 best = p; float bd = float.MaxValue;
+            for (int i = 0; i < junctions.Count; i++)
+                foreach (var l in junctions[i].links)
+                {
+                    if (l < i) continue;
+                    Vector3 a = junctions[i].position, b = junctions[l].position;
+                    Vector3 ab = b - a; float t = Mathf.Clamp01(Vector3.Dot(p - a, ab) / Mathf.Max(0.001f, ab.sqrMagnitude));
+                    Vector3 q = a + ab * t; Vector3 d = q - p; d.y = 0;
+                    if (d.sqrMagnitude < bd) { bd = d.sqrMagnitude; best = q; }
+                }
+            return best;
+        }
+
+        public int NearestJunction(Vector3 p)
+        {
+            int best = 0; float bd = float.MaxValue;
+            for (int i = 0; i < junctions.Count; i++)
+            {
+                Vector3 d = junctions[i].position - p; d.y = 0;
+                if (d.sqrMagnitude < bd) { bd = d.sqrMagnitude; best = i; }
+            }
+            return best;
+        }
+
+        /// <summary>Shortest junction route (Dijkstra on road length). Includes start and goal.</summary>
+        public List<int> FindPath(int start, int goal)
+        {
+            int n = junctions.Count;
+            var dist = new float[n]; var prev = new int[n]; var done = new bool[n];
+            for (int i = 0; i < n; i++) { dist[i] = float.MaxValue; prev[i] = -1; }
+            dist[start] = 0;
+            for (int it = 0; it < n; it++)
+            {
+                int u = -1; float best = float.MaxValue;
+                for (int i = 0; i < n; i++) if (!done[i] && dist[i] < best) { best = dist[i]; u = i; }
+                if (u < 0 || u == goal) break;
+                done[u] = true;
+                foreach (var v in junctions[u].links)
+                {
+                    float alt = dist[u] + Vector3.Distance(junctions[u].position, junctions[v].position);
+                    if (alt < dist[v]) { dist[v] = alt; prev[v] = u; }
+                }
+            }
+            var path = new List<int>();
+            for (int at = goal; at >= 0; at = prev[at]) { path.Insert(0, at); if (at == start) break; }
+            if (path.Count == 0 || path[0] != start) path.Insert(0, start);
+            return path;
+        }
+
         static Vector3 LineIntersect(Vector3 p, Vector3 d, Vector3 q, Vector3 e)
         {
             // p + d*s = q + e*u (XZ plane)

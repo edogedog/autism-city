@@ -44,6 +44,10 @@ namespace SundownCounty.Core
     /// <summary>Global, decoupled game events. Systems subscribe instead of referencing each other.</summary>
     public static class GameEvents
     {
+        public static event Action<int> WantedChanged;                         // stars 0..5
+        public static void RaiseWantedChanged(int stars) => WantedChanged?.Invoke(stars);
+        public static event Action<GameObject> PlayerBusted;
+        public static void RaisePlayerBusted(GameObject p) => PlayerBusted?.Invoke(p);
         public static event Action<CrimeType, Vector3, GameObject> Crime;     // (type, where, perpetrator)
         public static void RaiseCrime(CrimeType type, Vector3 pos, GameObject perp) => Crime?.Invoke(type, pos, perp);
         public static event Action<string> CutsceneStarted, CutsceneFinished;

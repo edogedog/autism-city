@@ -45,6 +45,7 @@ namespace SundownCounty.EditorTools
         /// <summary>Quick focused run (e.g. "robbery") that skips straight to one feature.</summary>
         public static void RunRobbery() => RunFocus("robbery");
         public static void RunTraffic() => RunFocus("traffic");
+        public static void RunPolice() => RunFocus("police");
 
         public static void RunFocus(string focus)
         {
@@ -69,6 +70,7 @@ namespace SundownCounty.EditorTools
             kb.MakeCurrent();
             if (SessionState.GetString("Sundown.SmokeTest.Focus", "") == "robbery") step = 90;
             if (SessionState.GetString("Sundown.SmokeTest.Focus", "") == "traffic") step = 95;
+            if (SessionState.GetString("Sundown.SmokeTest.Focus", "") == "police") step = 80;
             EditorApplication.update += Tick;
         }
 
@@ -89,11 +91,25 @@ namespace SundownCounty.EditorTools
         static void Tick()
         {
             if (!EditorApplication.isPlaying) return;
+            try { TickSteps(); }
+            catch (System.Exception e)
+            {
+                // A broken step must fail loudly once, not throw every frame forever.
+                Check($"Step {step} threw", false, e.GetType().Name + ": " + e.Message);
+                Finish();
+            }
+        }
+
+        static void TickSteps()
+        {
             if (!player) player = Object.FindAnyObjectByType<PlayerMotor>();
             switch (step)
             {
                 case 0: // settle
                     Press();
+                    // Earlier feature checks shouldn't be interrupted by arrests: wanted system off until the robbery.
+                    if (SundownCounty.Police.WantedSystem.Instance && SessionState.GetString("Sundown.SmokeTest.Focus", "") == "")
+                        SundownCounty.Police.WantedSystem.Instance.enabled = false;
                     if (Elapsed > 2f)
                     {
                         var cc = player.GetComponent<CharacterController>();
@@ -208,7 +224,8 @@ namespace SundownCounty.EditorTools
                             if (kv.Key && kv.Key.isActiveAndEnabled && Vector3.Distance(kv.Value, kv.Key.transform.position) > 3f) pedsMoved++;
                         Check("Traffic spawned", trafficStart.Count >= 8, $"{trafficStart.Count} AI cars");
                         int stuck = 0; foreach (var kv in trafficStart) if (kv.Key && kv.Key.isActiveAndEnabled && kv.Key.IsStuck) stuck++;
-                        Check("Traffic drives (>15 m in 15 s)", carsMoved >= trafficStart.Count * 0.6f, $"{carsMoved}/{trafficStart.Count} moved");
+                        int flowing = 0; foreach (var kv in trafficStart) if (kv.Key && kv.Key.isActiveAndEnabled && (Vector3.Distance(kv.Value, kv.Key.transform.position) > 15f || kv.Key.WaitingAtSignal)) flowing++;
+                        Check("Traffic flows (moved >15 m or waiting at a light)", flowing >= trafficStart.Count * 0.75f, $"{carsMoved} moved, {flowing}/{trafficStart.Count} flowing");
                         Check("No gridlocked traffic", stuck == 0, $"{stuck} stuck >15 s");
                         Check("Traffic stays upright", carsUpright == trafficStart.Count, $"{carsUpright}/{trafficStart.Count} upright");
                         Check("Pedestrians spawned", pedStart.Count >= 15, $"{pedStart.Count} civilians");
@@ -478,12 +495,112 @@ namespace SundownCounty.EditorTools
                     {
                         int now = player.GetComponent<SundownCounty.Economy.PlayerWallet>().Money;
                         Check("Walking over the cash collects it", now >= moneyBefore + 6 * 45, $"${moneyBefore} -> ${now}");
+                        if (SessionState.GetString("Sundown.SmokeTest.Focus", "") == "robbery") { Check("No errors/exceptions during play", errors.Count == 0, errors.Count == 0 ? "clean log" : errors[0]); Finish(); break; }
+                        // Turn the wanted system on and report the robbery like the clerk would.
+                        var ws = Object.FindAnyObjectByType<SundownCounty.Police.WantedSystem>(); // (Instance is null while disabled)
+                        ws.enabled = true; ws.Clear();
+                        SundownCounty.Core.GameEvents.RaiseCrime(SundownCounty.Core.CrimeType.Robbery, player.transform.position, player.gameObject);
+                        Next();
+                    }
+                    break;
+                case 28:
+                    Heal();
+                    if (Elapsed > 4f)
+                    {
+                        var ws = SundownCounty.Police.WantedSystem.Instance;
+                        Check("Robbery reported -> 2 stars", ws.Stars == 2, $"stars={ws.Stars}");
+                        Next();
+                    }
+                    break;
+                case 29:
+                    Heal();
+                    {
+                        var pm = Object.FindAnyObjectByType<SundownCounty.Police.PoliceManager>();
+                        if (pm.Units.Count > 0 || Elapsed > 12f)
+                        {
+                            Check("Police units respond to 2 stars", pm.Units.Count > 0, $"units={pm.Units.Count} after {Elapsed:0.0}s");
+                            Check("No errors/exceptions during play", errors.Count == 0, errors.Count == 0 ? "clean log" : errors[0]);
+                            Finish();
+                        }
+                    }
+                    break;
+                // ------------------------------------------------ focused police test
+                case 80:
+                    if (Elapsed > 1.5f)
+                    {
+                        var wallet = player.GetComponent<SundownCounty.Economy.PlayerWallet>();
+                        wallet.Set(500);
+                        SundownCounty.Core.GameEvents.RaiseCrime(SundownCounty.Core.CrimeType.Robbery, player.transform.position, player.gameObject);
+                        polMinDist = float.MaxValue; polDamaged = false; healthMark = player.GetComponent<PlayerHealth>().Health;
+                        step = 81; stepStart = (float)EditorApplication.timeSinceStartup;
+                    }
+                    break;
+                case 81:
+                    if (Elapsed > 4f)
+                    {
+                        var ws = SundownCounty.Police.WantedSystem.Instance;
+                        Check("Crime report -> 2 stars", ws.Stars == 2, $"stars={ws.Stars}");
+                        Next();
+                    }
+                    break;
+                case 82: // police drive in and engage (stand still, unarmed, at 2 stars they shoot)
+                    {
+                        var pm = Object.FindAnyObjectByType<SundownCounty.Police.PoliceManager>();
+                        var ph = player.GetComponent<PlayerHealth>();
+                        foreach (var u in pm.Units) if (u) polMinDist = Mathf.Min(polMinDist, Vector3.Distance(u.transform.position, player.transform.position));
+                        bool deployed = false; foreach (var u in pm.Units) if (u && u.Deployed) deployed = true;
+                        if (ph.Health < healthMark - 0.1f) polDamaged = true;
+                        if (ph.Health < 40f) ph.Heal(100f);
+                        if (Elapsed - lastDiag > 5f) { lastDiag = Elapsed; Debug.Log($"[SmokeTest] t={Elapsed:0} stars={SundownCounty.Police.WantedSystem.Instance.Stars} units={pm.Units.Count} spawnFail={pm.LastSpawnFail}"); foreach (var uu in pm.Units) if (uu) Debug.Log("[SmokeTest]   " + uu.Diagnose()); }
+                        if ((deployed && polDamaged) || Elapsed > 60f)
+                        {
+                            Check("Police cruisers spawn and drive in (park on the nearest street)", pm.Units.Count > 0 && polMinDist < 45f, $"units={pm.Units.Count} closest={polMinDist:0} m");
+                            Check("Officers deploy and open fire at 2 stars", deployed && polDamaged, $"deployed={deployed} playerHit={polDamaged} after {Elapsed:0}s");
+                            // Run for it: far corner of the beach, out of sight.
+                            ph.Heal(100f);
+                            player.Teleport(new Vector3(118f, 0.2f, 120f), Quaternion.identity);
+                            Next();
+                        }
+                    }
+                    break;
+                case 83:
+                    {
+                        var ws = SundownCounty.Police.WantedSystem.Instance;
+                        player.GetComponent<PlayerHealth>().Heal(100f);
+                        if (Elapsed - lastDiag > 5f) { lastDiag = Elapsed; Debug.Log($"[SmokeTest] escape t={Elapsed:0} stars={ws.Stars} seen={ws.PlayerSeen} tss={ws.TimeSinceSeen:0.0} lastKnown=({ws.LastKnownPosition.x:0},{ws.LastKnownPosition.z:0}) player=({player.transform.position.x:0},{player.transform.position.z:0}) radius={ws.SearchRadius:0}"); }
+                        if (ws.Stars == 0 || Elapsed > 45f)
+                        {
+                            Check("Escaping out of sight clears the stars", ws.Stars == 0, $"stars={ws.Stars} after {Elapsed:0}s (escape time {ws.EscapeTime:0}s)");
+                            // Bust test: 1 star, unarmed, an officer right next to you.
+                            weapons = player.GetComponent<SundownCounty.Weapons.PlayerWeapons>(); weapons.Holster();
+                            ws.SetStars(1, player.transform.position);
+                            var pm = Object.FindAnyObjectByType<SundownCounty.Police.PoliceManager>();
+                            var offPrefab = pm.cruiserPrefab.GetComponent<SundownCounty.Police.PoliceUnit>().officerPrefab;
+                            Vector3 near = player.transform.position + new Vector3(1.2f, 0, 0);
+                            if (UnityEngine.AI.NavMesh.SamplePosition(near, out var nh, 3f, UnityEngine.AI.NavMesh.AllAreas)) near = nh.position;
+                            var o = Object.Instantiate(offPrefab, near, Quaternion.identity).GetComponent<SundownCounty.Police.PoliceOfficer>();
+                            o.Activate(player.transform, null);
+                            busted = false;
+                            SundownCounty.Core.GameEvents.PlayerBusted += OnBustedTest;
+                            Next();
+                        }
+                    }
+                    break;
+                case 84:
+                    if (busted || Elapsed > 12f)
+                    {
+                        SundownCounty.Core.GameEvents.PlayerBusted -= OnBustedTest;
+                        var ws = SundownCounty.Police.WantedSystem.Instance;
+                        var wallet = player.GetComponent<SundownCounty.Economy.PlayerWallet>();
+                        float dStation = Vector3.Distance(player.transform.position, ws.stationRespawn.position);
+                        Check("1-star arrest -> BUSTED (fine, released at sheriff, stars cleared)", busted && ws.Stars == 0 && wallet.Money == 400 && dStation < 2f,
+                            $"busted={busted} stars={ws.Stars} money={wallet.Money} distToStation={dStation:0.0}");
                         Check("No errors/exceptions during play", errors.Count == 0, errors.Count == 0 ? "clean log" : errors[0]);
                         Finish();
                     }
                     break;
             }
-            if ((float)EditorApplication.timeSinceStartup - startTime > 260f) { Check("Timeout", false, $"test took > 260 s (stuck at step {step})"); Finish(); }
+            if ((float)EditorApplication.timeSinceStartup - startTime > 300f) { Check("Timeout", false, $"test took > 260 s (stuck at step {step})"); Finish(); }
         }
 
         static SundownCounty.Cinematics.CutsceneDirector cutscene;
@@ -496,7 +613,9 @@ namespace SundownCounty.EditorTools
         static float carHealth;
         static SundownCounty.Economy.StoreRobbery clerk;
         static int moneyBefore;
-        static float lastDiag;
+        static float lastDiag, polMinDist, healthMark;
+        static bool polDamaged, busted;
+        static void OnBustedTest(GameObject p) => busted = true;
 
         static void Heal() { var h = player ? player.GetComponent<PlayerHealth>() : null; if (h) h.Heal(1000f); }
 

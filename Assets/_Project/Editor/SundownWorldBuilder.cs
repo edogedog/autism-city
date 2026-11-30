@@ -83,6 +83,7 @@ SetupProjectLayersAndAreas();
             BuildDonCuloCutscene();
             BuildMissionOne();
             BuildWeapons();
+            BuildPolice();
 
             dayNight.nightEmissiveMaterials = new[] { Mat("WindowLit", new Color(0.12f, 0.14f, 0.18f), 0.95f, 0.1f, new Color(1.1f, 0.8f, 0.45f)),
                 Mat("NeonPink", new Color(1f, 0.2f, 0.6f), 0.8f, 0, new Color(6f, 0.6f, 3f)),

@@ -24,8 +24,17 @@ namespace SundownCounty.Missions
         public PlayerWallet Wallet { get; private set; }
         public GameObject Player { get; private set; }
 
-        void OnEnable() { Instance = this; GameEvents.PlayerDied += OnPlayerDied; GameEvents.PlayerRespawned += OnPlayerRespawned; }
-        void OnDisable() { if (Instance == this) Instance = null; GameEvents.PlayerDied -= OnPlayerDied; GameEvents.PlayerRespawned -= OnPlayerRespawned; }
+        void OnEnable() { Instance = this; GameEvents.PlayerDied += OnPlayerDied; GameEvents.PlayerRespawned += OnPlayerRespawned; GameEvents.PlayerBusted += OnPlayerBusted; }
+        void OnDisable() { if (Instance == this) Instance = null; GameEvents.PlayerDied -= OnPlayerDied; GameEvents.PlayerRespawned -= OnPlayerRespawned; GameEvents.PlayerBusted -= OnPlayerBusted; }
+
+        void OnPlayerBusted(GameObject p)
+        {
+            if (!Active) return;
+            OnPlayerDied(p);                 // same as dying: mission failed…
+            StartCoroutine(RetryAfter(2.5f)); // …then retry from the checkpoint
+        }
+
+        System.Collections.IEnumerator RetryAfter(float s) { yield return new WaitForSeconds(s); OnPlayerRespawned(Player); }
 
         void Start()
         {

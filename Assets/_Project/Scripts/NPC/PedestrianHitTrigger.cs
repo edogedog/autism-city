@@ -8,11 +8,13 @@ namespace SundownCounty.NPC
     {
         PedestrianAI ped;
         SundownCounty.Combat.EnemyBrawler brawler;
-        void Awake() { ped = GetComponentInParent<PedestrianAI>(); brawler = GetComponentInParent<SundownCounty.Combat.EnemyBrawler>(); }
+        SundownCounty.Police.PoliceOfficer officer;
+        void Awake() { ped = GetComponentInParent<PedestrianAI>(); brawler = GetComponentInParent<SundownCounty.Combat.EnemyBrawler>(); officer = GetComponentInParent<SundownCounty.Police.PoliceOfficer>(); }
         void OnTriggerEnter(Collider other)
         {
             if (ped) ped.OnHitTrigger(other);
             if (brawler) brawler.OnHitTrigger(other);
+            if (officer) officer.OnHitTrigger(other);
         }
     }
 }

@@ -10,9 +10,9 @@ Order follows the brief. A phase is "done" only when it compiles, validates, pas
 | 4 | Lighting & graphical quality | 🟡 first pass (day/night, post-FX, neon, lamps); night sky + PBR textures pending |
 | 5 | Vehicles & traffic | ✅ first pass (6 vehicles, AI traffic with signals, carjacking) |
 | 6 | NPC AI | ✅ first pass (civilian FSM, personalities, reactions, memory, speech bubbles) |
-| 7 | Combat & weapons | 🟡 melee + NPC pistols; player guns next |
-| 8 | Police & wanted system | ⬜ |
-| 9 | Stores & economy (Sunny Mart robbery, Sundown Arms shop, cash) | ⬜ |
+| 7 | Combat & weapons | ✅ first pass (melee, 4 guns, NPC/police pistols) |
+| 8 | Police & wanted system | ✅ first pass (witnesses, last-known search, cruisers, officers, busted) |
+| 9 | Stores & economy (Sunny Mart robbery, Sundown Arms shop, cash) | ✅ first pass |
 | 10 | Don Culo cinematic & mission 1 | ✅ (6-shot Timeline cutscene on owner audio, full mission with $300 payoff) |
 | 11 | Missions 2–3 & activities (Ferris wheel ride, safehouse) | ⬜ |
 | 12 | Saving, audio, full UI (minimap, map, weapon wheel, menus) | ⬜ |

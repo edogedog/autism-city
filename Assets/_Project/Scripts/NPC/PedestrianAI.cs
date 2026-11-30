@@ -307,6 +307,7 @@ namespace SundownCounty.NPC
             if (!IsAlive) return;
             Health -= info.Amount;
             bool byPlayer = info.Source && info.Source.CompareTag("Player");
+            if (byPlayer) GameEvents.RaiseCrime(Health <= 0f ? CrimeType.Murder : CrimeType.Assault, transform.position, info.Source);
             if (Health <= 0f)
             {
                 StartCoroutine(KnockDown(info.Direction * 5f, info.Source ? info.Source : gameObject));
@@ -342,7 +343,13 @@ namespace SundownCounty.NPC
             if (vrb && vrb.GetComponent<VehicleController>())
             {
                 float speed = vrb.linearVelocity.magnitude;
-                if (speed > 3f) { StartCoroutine(KnockDown(vrb.linearVelocity, vrb.gameObject)); return; }
+                if (speed > 3f)
+                {
+                    // Hit-and-run by the player is a crime (fatal above ~54 km/h).
+                    if (player && player.parent && vrb.transform == player.GetComponentInParent<VehicleController>()?.transform)
+                        GameEvents.RaiseCrime(speed > 15f ? CrimeType.Murder : CrimeType.Assault, transform.position, player.gameObject);
+                    StartCoroutine(KnockDown(vrb.linearVelocity, vrb.gameObject)); return;
+                }
             }
             if (other.CompareTag("Player"))
             {
