@@ -185,6 +185,7 @@ namespace SundownCounty.Vehicles
         {
             float impact = c.impulse.magnitude / Mathf.Max(1f, rb.mass); // ≈ delta-v (m/s)
             if (impact > 3f) TakeDamage(new DamageInfo { Amount = (impact - 3f) * 40f, Point = c.GetContact(0).point });
+            if (impact > 6f) GameEvents.RaiseDanger(c.GetContact(0).point, 18f, gameObject); // loud crash scares people nearby
         }
 
         public void TakeDamage(DamageInfo info)

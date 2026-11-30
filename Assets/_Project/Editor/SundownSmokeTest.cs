@@ -30,6 +30,8 @@ namespace SundownCounty.EditorTools
         static PlayerMotor player;
         static VehicleController car;
         static float maxSpeed;
+        static readonly Dictionary<SundownCounty.Traffic.TrafficDriver, Vector3> trafficStart = new Dictionary<SundownCounty.Traffic.TrafficDriver, Vector3>();
+        static readonly Dictionary<SundownCounty.NPC.PedestrianAI, Vector3> pedStart = new Dictionary<SundownCounty.NPC.PedestrianAI, Vector3>();
 
         static SundownSmokeTest()
         {
@@ -170,12 +172,42 @@ namespace SundownCounty.EditorTools
                     {
                         var cc = player.GetComponent<CharacterController>();
                         Check("Player grounded after exit", player.IsGrounded && player.transform.position.y > -0.5f, $"y={player.transform.position.y:0.00}");
+                        Next();
+                    }
+                    break;
+                case 10: // snapshot the living world
+                    {
+                        trafficStart.Clear(); pedStart.Clear();
+                        var tm = Object.FindAnyObjectByType<SundownCounty.Traffic.TrafficManager>();
+                        var pm = Object.FindAnyObjectByType<SundownCounty.NPC.PedestrianManager>();
+                        if (tm) foreach (var d in tm.Active) if (d) trafficStart[d] = d.transform.position;
+                        if (pm) foreach (var p in pm.Active) if (p) pedStart[p] = p.transform.position;
+                        Next();
+                    }
+                    break;
+                case 11: // after 10 s: are cars driving and people walking?
+                    if (Elapsed > 10f)
+                    {
+                        int carsMoved = 0, pedsMoved = 0, carsUpright = 0;
+                        foreach (var kv in trafficStart)
+                            if (kv.Key && kv.Key.isActiveAndEnabled)
+                            {
+                                if (Vector3.Distance(kv.Value, kv.Key.transform.position) > 15f) carsMoved++;
+                                if (kv.Key.transform.up.y > 0.8f) carsUpright++;
+                            }
+                        foreach (var kv in pedStart)
+                            if (kv.Key && kv.Key.isActiveAndEnabled && Vector3.Distance(kv.Value, kv.Key.transform.position) > 3f) pedsMoved++;
+                        Check("Traffic spawned", trafficStart.Count >= 8, $"{trafficStart.Count} AI cars");
+                        Check("Traffic drives (>15 m in 10 s)", carsMoved >= trafficStart.Count * 0.6f, $"{carsMoved}/{trafficStart.Count} moved");
+                        Check("Traffic stays upright", carsUpright == trafficStart.Count, $"{carsUpright}/{trafficStart.Count} upright");
+                        Check("Pedestrians spawned", pedStart.Count >= 15, $"{pedStart.Count} civilians");
+                        Check("Pedestrians walk (>3 m in 10 s)", pedsMoved >= pedStart.Count * 0.5f, $"{pedsMoved}/{pedStart.Count} moved");
                         Check("No errors/exceptions during play", errors.Count == 0, errors.Count == 0 ? "clean log" : errors[0]);
                         Finish();
                     }
                     break;
             }
-            if ((float)EditorApplication.timeSinceStartup - startTime > 90f) { Check("Timeout", false, "test took > 90 s"); Finish(); }
+            if ((float)EditorApplication.timeSinceStartup - startTime > 120f) { Check("Timeout", false, "test took > 120 s"); Finish(); }
         }
 
         static Vector3 Flat(Vector3 v) => new Vector3(v.x, 0, v.z);

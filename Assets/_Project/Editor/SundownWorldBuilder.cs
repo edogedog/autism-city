@@ -23,7 +23,7 @@ namespace SundownCounty.EditorTools
     /// extended (new blocks / districts) without rewriting the generator.
     /// Batch: Unity.exe -batchmode -quit -projectPath ... -executeMethod SundownCounty.EditorTools.SundownWorldBuilder.BuildFromCommandLine
     /// </summary>
-    public static class SundownWorldBuilder
+    public static partial class SundownWorldBuilder
     {
         public const string ScenePath = "Assets/_Project/Scenes/SundownCounty.unity";
 
@@ -57,6 +57,8 @@ namespace SundownCounty.EditorTools
             BuildKit.Reset();
             EnsureFolder("Assets/_Project/Scenes");
             EnsureFolder(MatFolder);
+SetupProjectLayersAndAreas();
+            Signals.Clear(); BenchSeats.Clear();
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             world = new GameObject("World").transform;
 
@@ -66,11 +68,13 @@ namespace SundownCounty.EditorTools
             BuildBeach();
             BuildBoundariesAndSkyline();
             BuildStreetFurniture();
+            BuildNavModifiers();
             var vehicles = BuildVehicles();
             var player = BuildPlayer(out var spawn);
             var cam = BuildCamera(player);
             BuildHUD(player);
             BuildNavMesh();
+            BuildPopulation();
 
             dayNight.nightEmissiveMaterials = new[] { Mat("WindowLit", new Color(0.12f, 0.14f, 0.18f), 0.95f, 0.1f, new Color(1.1f, 0.8f, 0.45f)),
                 Mat("NeonPink", new Color(1f, 0.2f, 0.6f), 0.8f, 0, new Color(6f, 0.6f, 3f)),
@@ -112,7 +116,8 @@ namespace SundownCounty.EditorTools
             var profile = ScriptableObject.CreateInstance<VolumeProfile>();
             AssetDatabase.CreateAsset(profile, profPath);
             var tone = profile.Add<Tonemapping>(true); tone.mode.Override(TonemappingMode.ACES);
-            var bloom = profile.Add<Bloom>(true); bloom.intensity.Override(0.9f); bloom.threshold.Override(1.05f); bloom.scatter.Override(0.65f);
+            var bloom = profile.Add<Bloom>(true); bloom.intensity.Override(0.8f); bloom.threshold.Override(1.35f); bloom.scatter.Override(0.6f);
+            bloom.clamp.Override(12f); bloom.highQualityFiltering.Override(true); // clamp + HQ filter stop thin emissive strips sparkling as the camera turns
             var ca = profile.Add<ColorAdjustments>(true); ca.postExposure.Override(0.15f); ca.contrast.Override(10f); ca.saturation.Override(8f);
             var wb = profile.Add<WhiteBalance>(true); wb.temperature.Override(4f); wb.tint.Override(2f);
             var vig = profile.Add<Vignette>(true); vig.intensity.Override(0.22f); vig.smoothness.Override(0.45f);
@@ -619,7 +624,7 @@ namespace SundownCounty.EditorTools
                 }
             foreach (float x in RoadsX)
                 foreach (float z in RoadsZ)
-                    TrafficSignal(t, new Vector3(x, Curb, z), RoadHalf);
+                    Signals[Key(x, z)] = TrafficSignal(t, new Vector3(x, Curb, z), RoadHalf);
             // Benches & bins along sidewalks.
             var benchM = Mat("Bench", new Color(0.45f, 0.3f, 0.2f), 0.2f);
             for (int i = 0; i < 16; i++)
@@ -630,7 +635,8 @@ namespace SundownCounty.EditorTools
                 var b = Group("Bench", t, new Vector3(x, Curb, rz + z), z > 0 ? 180f : 0f).transform;
                 Box("Seat", b, new Vector3(0, 0.45f, 0), new Vector3(1.8f, 0.08f, 0.5f), benchM);
                 Box("Back", b, new Vector3(0, 0.8f, -0.22f), new Vector3(1.8f, 0.5f, 0.06f), benchM, false);
-                Group("SitPoint", b, new Vector3(0, 0, 0.1f)).AddComponent<WorldLocation>().locationId = "";
+                var seat = Group("SitPoint", b, new Vector3(0, 0, 0.1f)); seat.AddComponent<WorldLocation>().locationId = "";
+                BenchSeats.Add(seat.transform);
             }
         }
 
@@ -653,8 +659,9 @@ namespace SundownCounty.EditorTools
                 Vehicle(sedan, t, new Vector3(36, Curb + 0.05f, 24), 0f),        // at the pumps
                 Vehicle(suv, t, new Vector3(16, Curb + 0.05f, -24), 180f),       // gun store lot
                 Vehicle(pickup, t, new Vector3(-62, Curb + 0.05f, -45), 90f),    // residential alley
-                Vehicle(police, t, new Vector3(-22.5f + 3, 0.05f, -30), 0f),     // parked on the main road
+                Vehicle(police, t, new Vector3(28, Curb + 0.05f, -24), 180f),    // gun store lot (kept off traffic lanes)
             };
+            foreach (var v in list) ConfigureVehicleForWorld(v.gameObject);
             return list;
         }
 
@@ -717,6 +724,7 @@ namespace SundownCounty.EditorTools
             data.antialiasingQuality = AntialiasingQuality.High;
             var tpc = go.AddComponent<ThirdPersonCamera>();
             tpc.target = player.transform; tpc.input = player.GetComponent<PlayerInputReader>();
+            tpc.collisionMask = ~(1 << SundownCounty.Core.GameLayers.Pedestrian); // don't zoom in on passers-by
             go.transform.position = player.transform.position + new Vector3(0, 2.5f, -4.5f);
             return tpc;
         }

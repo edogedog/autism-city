@@ -27,3 +27,22 @@
 - Not profiled for FPS on a real GPU build (batch tests run headless).
 - Camera feel, drift handling and swimming verified only by code review — not covered by the smoke test; needs a human play session.
 - Everything in ROADMAP phases 5b–13.
+
+## 2026-11-30 — Session 2: light flicker fix, traffic (phase 5b), civilians (phase 6)
+
+### Verified (automated)
+- Compile 0 errors / 0 warnings · scene validate OK · **smoke test 15/15 PASS**
+  - previous 9 player/vehicle checks still pass
+  - 12 AI cars spawned, 10/12 drove >15 m in 10 s (others plausibly at red lights), 12/12 upright
+  - 26 civilians spawned, 26/26 walked >3 m in 10 s · clean log
+
+### Implemented
+- **Flicker fix** (user report: lights twitch when rotating camera): shadow depth bias 0.1→1, normal bias 0.5→1.2 (shadow acne at low golden-hour sun), shadowmap 4096, SSAO switched from blue-noise to interleaved-gradient, bloom threshold 1.35 + clamp + HQ filtering (thin window strips no longer sparkle). *Needs user confirmation in a real play session.*
+- **Traffic:** `TrafficNetwork` road graph (18 junctions, 2 lanes each way, right-hand), `TrafficDriver` AI (pure-pursuit steering, obeys signals, stops for cars/people/player ahead, bezier turns, U-turns at map-edge dead ends), `TrafficManager` (pooled, 12 cars, spawns out of view 45–170 m, despawns far/stuck/flipped when unseen). 6 traffic prefabs.
+- **Carjacking:** F on an AI car ejects the driver (`IVehicleAI`, `GameEvents.Carjacked`), who appears on foot and yells/flees or confronts.
+- **Civilians:** `PedestrianAI` FSM — walk sidewalks, idle, hang out at shops, sit on benches, chat in pairs, dodge speeding player cars, flee danger (crashes, carjacks), knocked down by cars (gets up hurt/angry or dies at >54 km/h), remembers hostility (aggressive types confront after repeated shoves), E to talk. Personalities: Calm/Chatty/Nervous/Aggressive. Humorous lines as speech bubbles. `PedestrianManager` pooled 26. 8 pedestrian prefabs.
+- NavMesh: roads are a high-cost area except crosswalk zones → civilians use crosswalks. Parked/stopped cars carve the NavMesh.
+- Physics layers Vehicle(8)/Pedestrian(9): cars don't crash into pedestrian bodies; hits detected by triggers. Camera ignores pedestrians.
+
+### Not verified
+- Traffic behaviour over long sessions (gridlock, intersection collisions on left turns), civilians' crosswalk use, knockdown/confront/talk flows — code-reviewed only, not covered by the smoke test.

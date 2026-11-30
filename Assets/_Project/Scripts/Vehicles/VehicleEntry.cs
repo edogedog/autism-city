@@ -35,6 +35,14 @@ namespace SundownCounty.Vehicles
         IEnumerator EnterRoutine(GameObject who)
         {
             busy = true;
+            // Carjacking: an AI driver is thrown out before the player gets in.
+            var ai = GetComponent<IVehicleAI>();
+            if (ai != null && ai.IsDriving)
+            {
+                Vector3 eject = ai.Carjack();
+                GameEvents.RaiseCarjacked(gameObject, eject, who);
+                GameEvents.RaiseDanger(transform.position, 14f, who);
+            }
             var motor = who.GetComponent<PlayerMotor>();
             var cc = who.GetComponent<CharacterController>();
             var interactor = who.GetComponent<PlayerInteractor>();
