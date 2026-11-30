@@ -62,5 +62,45 @@ namespace SundownCounty.EditorTools
             Debug.Log("[Screenshots] Saved to " + OutDir);
             EditorSceneManager.OpenScene(SundownWorldBuilder.ScenePath); // discard edits
         }
+
+        /// <summary>Renders the Don Culo cutscene at key moments of each shot (compare with the storyboard).</summary>
+        [MenuItem("Sundown County/Capture Cutscene Shots", priority = 23)]
+        public static void CaptureCutsceneMenu() { CaptureCutscene(); EditorUtility.RevealInFinder(OutDir); }
+
+        public static void CaptureCutscene()
+        {
+            EditorSceneManager.OpenScene(SundownWorldBuilder.ScenePath);
+            Directory.CreateDirectory(OutDir);
+            var cd = Object.FindObjectsByType<SundownCounty.Cinematics.CutsceneDirector>(FindObjectsInactive.Include);
+            if (cd.Length == 0) { Debug.LogError("[Screenshots] No cutscene in scene"); return; }
+            var d = cd[0];
+            var cycle = Object.FindAnyObjectByType<DayNightCycle>();
+            cycle.timeOfDay = 18.4f; cycle.UseRuntimeMaterialClones(); cycle.ApplyNow();
+            SundownCounty.UI.WorldTextFontSync.SyncAll();
+            d.setRoot.SetActive(true);
+            var player = GameObject.Find("Player"); if (player) player.SetActive(false);
+            var cam = Camera.main;
+            var rt = new RenderTexture(1600, 900, 24, RenderTextureFormat.ARGB32);
+            var tex = new Texture2D(1600, 900, TextureFormat.RGB24, false);
+            float[] times = { 1.0f, 3.6f, 5.0f, 7.6f, 11.6f, 13.6f, 14.7f, 15.15f, 17.0f, 21.5f, 24.5f, 26.8f };
+            foreach (float t in times)
+            {
+                d.props.ResetProps();
+                d.SampleAll(t, false);
+                var shot = d.shots[Mathf.Max(0, d.CurrentShot)];
+                cam.transform.SetPositionAndRotation(shot.transform.position, shot.transform.rotation);
+                cam.fieldOfView = shot.fov;
+                SundownCounty.UI.WorldTextFontSync.SyncAll();
+                cam.targetTexture = rt;
+                cam.Render(); cam.Render();
+                RenderTexture.active = rt;
+                tex.ReadPixels(new Rect(0, 0, 1600, 900), 0, 0); tex.Apply();
+                File.WriteAllBytes(Path.Combine(OutDir, $"cut_{t:00.00}s_shot{d.CurrentShot + 1}.png"), tex.EncodeToPNG());
+                cam.targetTexture = null; RenderTexture.active = null;
+            }
+            Object.DestroyImmediate(rt);
+            Debug.Log("[Screenshots] Cutscene shots saved to " + OutDir);
+            EditorSceneManager.OpenScene(SundownWorldBuilder.ScenePath);
+        }
     }
 }

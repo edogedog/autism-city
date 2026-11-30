@@ -41,6 +41,15 @@ namespace SundownCounty.Core
     /// <summary>Global, decoupled game events. Systems subscribe instead of referencing each other.</summary>
     public static class GameEvents
     {
+        public static event Action<string> CutsceneStarted, CutsceneFinished;
+        public static void RaiseCutsceneStarted(string id) => CutsceneStarted?.Invoke(id);
+        public static void RaiseCutsceneFinished(string id) => CutsceneFinished?.Invoke(id);
+        public static event Action<int, int> MoneyChanged;                     // (new total, delta)
+        public static void RaiseMoneyChanged(int total, int delta) => MoneyChanged?.Invoke(total, delta);
+        public static event Action<string> ObjectiveChanged;                   // HUD objective text ("" = none)
+        public static void RaiseObjectiveChanged(string text) => ObjectiveChanged?.Invoke(text);
+        public static event Action<string, bool> MissionEnded;                 // (title, passed)
+        public static void RaiseMissionEnded(string title, bool passed) => MissionEnded?.Invoke(title, passed);
         public static event Action<GameObject, Vector3, GameObject> Carjacked; // (vehicle, ejected driver position, thief)
         public static void RaiseCarjacked(GameObject vehicle, Vector3 ejectPos, GameObject thief) => Carjacked?.Invoke(vehicle, ejectPos, thief);
         public static event Action<GameObject, GameObject> VehicleEntered; // (driver, vehicle)

@@ -15,12 +15,25 @@ namespace SundownCounty.NPC
     /// player cars), personality-dependent behaviour and short-term memory of hostility toward the player.
     /// </summary>
     [RequireComponent(typeof(NavMeshAgent))]
-    public class PedestrianAI : MonoBehaviour, IInteractable
+    public class PedestrianAI : MonoBehaviour, IInteractable, IDamageable
     {
         public Personality personality;
         public SpeechBubble bubble;
         public ProceduralHumanoidAnimator anim;
         public float walkSpeed = 1.4f, runSpeed = 5f;
+        [Header("Combat (aggressive civilians)")]
+        public GameObject pistol;              // hidden prop in the right hand
+        public GameObject muzzleFlash;         // flash quad + light, toggled per shot
+        public float maxHealth = 45f;
+        [Range(0, 1)] public float drawWeaponChance = 0.5f;
+
+        public float Health { get; private set; }
+        public bool IsAlive => State != PedState.Down && State != PedState.Dead;
+        public bool IsArmed { get; private set; }
+        bool armedDecided;
+        float nextShot, nextSwing;
+        AudioSource sfx;
+        static AudioClip gunshotClip;
 
         public PedState State { get; private set; }
         public bool Despawnable => State == PedState.Dead && Time.time > stateUntil;
@@ -67,6 +80,12 @@ namespace SundownCounty.NPC
         {
             personality = p;
             Hostility = 0; partner = null; seat = null;
+            Health = maxHealth; IsArmed = false; armedDecided = false;
+            if (anim) anim.aimOverride = false;
+            if (pistol) pistol.SetActive(false);
+            if (muzzleFlash) muzzleFlash.SetActive(false);
+            if (!sfx) { sfx = gameObject.AddComponent<AudioSource>(); sfx.spatialBlend = 1f; sfx.minDistance = 3f; sfx.maxDistance = 90f; sfx.playOnAwake = false; }
+            gunshotClip ??= SynthGunshot();
             if (rb) { rb.isKinematic = true; }
             if (anim) anim.enabled = true;
             agent.enabled = true;
@@ -106,8 +125,7 @@ namespace SundownCounty.NPC
                     else if (!agent.pathPending && agent.remainingDistance < 2f) FleeFrom(dangerFrom, false);
                     break;
                 case PedState.Confront:
-                    if (player) { agent.SetDestination(player.position); Face(player.position); }
-                    if (Time.time > stateUntil || !player || (player.position - transform.position).sqrMagnitude > 900f) GoWalk();
+                    TickConfront();
                     break;
             }
         }
@@ -189,9 +207,131 @@ namespace SundownCounty.NPC
         void Confront()
         {
             StandUp();
-            State = PedState.Confront; stateUntil = Time.time + 6f;
-            agent.speed = walkSpeed * 1.6f;
-            Say(NPCLines.Provoked, 3f);
+            ReleasePartner();
+            // Armed/aggressive civilians: coin flip (once per provocation streak) between pulling a gun with the
+            // signature line, or squaring up for a fistfight. Personality-driven, never appearance-driven.
+            if (!armedDecided)
+            {
+                armedDecided = true;
+                IsArmed = pistol && Random.value < drawWeaponChance;
+            }
+            State = PedState.Confront;
+            if (IsArmed)
+            {
+                stateUntil = Time.time + 14f;
+                if (pistol) pistol.SetActive(true);
+                if (anim) anim.aimOverride = true;
+                Say(NPCLines.SignatureLine, 3f);
+                nextShot = Time.time + 0.9f;
+                agent.speed = walkSpeed;
+            }
+            else
+            {
+                stateUntil = Time.time + 9f;
+                agent.speed = runSpeed * 0.85f;
+                Say(NPCLines.Provoked, 3f);
+                nextSwing = Time.time + 0.6f;
+            }
+        }
+
+        void TickConfront()
+        {
+            if (!player || Time.time > stateUntil || (player.position - transform.position).sqrMagnitude > 45f * 45f) { EndConfront(); return; }
+            var ph = player.GetComponent<PlayerHealth>();
+            if (ph && !ph.IsAlive) { EndConfront(); return; }
+            float d = Vector3.Distance(player.position, transform.position);
+            if (IsArmed)
+            {
+                // Hold a firing distance, face the player, shoot on a rhythm.
+                if (d > 14f) agent.SetDestination(player.position);
+                else if (d < 5f) { Vector3 back = transform.position + (transform.position - player.position).normalized * 3f; agent.SetDestination(back); }
+                else agent.ResetPath();
+                Face(player.position);
+                if (Time.time >= nextShot && d < 30f)
+                {
+                    nextShot = Time.time + Random.Range(0.9f, 1.5f);
+                    FireAt(ph);
+                }
+            }
+            else
+            {
+                if (d > 1.4f) agent.SetDestination(player.position);
+                else
+                {
+                    agent.ResetPath(); Face(player.position);
+                    if (Time.time >= nextSwing)
+                    {
+                        nextSwing = Time.time + Random.Range(1.0f, 1.4f);
+                        if (anim) anim.TriggerPunch();
+                        if (ph && player.parent == null) ph.TakeDamage(new DamageInfo { Amount = 6f, Point = player.position + Vector3.up, Direction = transform.forward, Source = gameObject });
+                    }
+                }
+            }
+        }
+
+        void FireAt(PlayerHealth ph)
+        {
+            if (!player) return;
+            Vector3 muzzle = pistol ? pistol.transform.position : transform.position + Vector3.up * 1.4f;
+            Vector3 target = player.position + Vector3.up * 1.2f;
+            float dist = Vector3.Distance(muzzle, target);
+            float hitChance = Mathf.Lerp(0.6f, 0.15f, dist / 30f);
+            bool inCar = player.parent != null;
+            bool clear = !Physics.Linecast(muzzle, target, out var block, ~((1 << GameLayers.Pedestrian)), QueryTriggerInteraction.Ignore)
+                         || block.collider.transform.IsChildOf(player.root);
+            if (clear && Random.value < hitChance && ph && !inCar)
+                ph.TakeDamage(new DamageInfo { Amount = 7f, Point = target, Direction = (target - muzzle).normalized, Source = gameObject });
+            if (sfx && gunshotClip) { sfx.pitch = Random.Range(0.9f, 1.1f); sfx.PlayOneShot(gunshotClip); }
+            if (muzzleFlash) StartCoroutine(Flash());
+            GameEvents.RaiseDanger(transform.position, 35f, gameObject);  // everyone else runs
+        }
+
+        IEnumerator Flash()
+        {
+            muzzleFlash.SetActive(true);
+            yield return new WaitForSeconds(0.05f);
+            muzzleFlash.SetActive(false);
+        }
+
+        void EndConfront()
+        {
+            if (pistol) pistol.SetActive(false);
+            armedDecided = false; IsArmed = false;
+            if (anim) anim.aimOverride = false;
+            agent.speed = walkSpeed;
+            GoWalk();
+        }
+
+        public void TakeDamage(DamageInfo info)
+        {
+            if (!IsAlive) return;
+            Health -= info.Amount;
+            bool byPlayer = info.Source && info.Source.CompareTag("Player");
+            if (Health <= 0f)
+            {
+                StartCoroutine(KnockDown(info.Direction * 5f, info.Source ? info.Source : gameObject));
+                return;
+            }
+            if (byPlayer) Hostility += 2f;
+            Say(NPCLines.Bumped, 1.5f);
+            if (personality == Personality.Aggressive && byPlayer) { if (State != PedState.Confront) Confront(); }
+            else FleeFrom(info.Source ? info.Source.transform.position : transform.position, true, Random.Range(6f, 10f));
+        }
+
+        static AudioClip SynthGunshot()
+        {
+            const int rate = 22050; int len = rate / 3;
+            var d = new float[len]; var rnd = new System.Random(11);
+            float lp = 0;
+            for (int i = 0; i < len; i++)
+            {
+                float t = i / (float)rate;
+                float n = (float)rnd.NextDouble() * 2 - 1;
+                lp = lp * 0.55f + n * 0.45f;
+                float env = Mathf.Exp(-t * 18f) * (t < 0.004f ? t / 0.004f : 1f);
+                d[i] = Mathf.Clamp((lp * 1.4f + Mathf.Sin(2 * Mathf.PI * 70f * t) * Mathf.Exp(-t * 30f)) * env, -1f, 1f);
+            }
+            var c = AudioClip.Create("Gunshot", len, 1, rate, false); c.SetData(d, 0); return c;
         }
 
         /// <summary>Forwarded from the hit trigger: cars knock us down, the player shoves us.</summary>
@@ -233,7 +373,7 @@ namespace SundownCounty.NPC
             GameEvents.RaiseDanger(transform.position, 20f, car);
             Hostility += 2f;
             yield return new WaitForSeconds(3.5f);
-            if (severity > 15f) { State = PedState.Dead; stateUntil = Time.time + 20f; yield break; } // ~54 km/h+
+            if (severity > 15f || Health <= 0f) { State = PedState.Dead; stateUntil = Time.time + 20f; yield break; } // ~54 km/h+ or beaten/shot out
             // Get back up.
             rb.isKinematic = true;
             Vector3 p = transform.position;

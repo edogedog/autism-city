@@ -17,8 +17,14 @@ namespace SundownCounty.Player
 
         /// <summary>Optional external speed source (NPCs). If null, uses PlayerMotor.</summary>
         public System.Func<float> speedSource;
+        /// <summary>Hold the right arm up as if aiming (armed NPCs).</summary>
+        public bool aimOverride;
 
         PlayerMotor motor;
+        float punchUntil;
+        /// <summary>Throw a right jab (overrides the right arm for a moment).</summary>
+        public void TriggerPunch(float duration = 0.28f) { punchUntil = Time.time + duration; }
+        public bool IsPunching => Time.time < punchUntil;
         float phase;
         Vector3 bodyBase;
 
@@ -42,7 +48,8 @@ namespace SundownCounty.Player
             float armL = s * swing, armR = -s * swing, legL = -s * swing, legR = s * swing;
             if (swim) { armL = Mathf.Sin(Time.time * 4f) * 80f - 90f; armR = Mathf.Sin(Time.time * 4f + Mathf.PI) * 80f - 90f; legL = s * 20; legR = -s * 20; }
             if (air) { armL = armR = -35f; legL = -20f; legR = 15f; }
-            if (motor && motor.IsAiming && !swim) armR = -85f;
+            if (((motor && motor.IsAiming) || aimOverride) && !swim) armR = -85f;
+            if (Time.time < punchUntil) { armR = -95f; if (rightArm) rightArm.localRotation = Quaternion.Euler(-95f, 0, 0); }
 
             Apply(leftArm, armL); Apply(rightArm, armR); Apply(leftLeg, legL); Apply(rightLeg, legR);
 

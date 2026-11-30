@@ -46,3 +46,40 @@
 
 ### Not verified
 - Traffic behaviour over long sessions (gridlock, intersection collisions on left turns), civilians' crosswalk use, knockdown/confront/talk flows — code-reviewed only, not covered by the smoke test.
+
+## 2026-11-30 (night) — Session 3: Don Culo cutscene + mission 1, armed civilians, diversity
+
+### Verified (automated) — smoke test **30/30 PASS**, compile 0 errors / 0 warnings, validate OK
+- Doorbell 28 starts the cutscene (input locked) · Cinemachine Timeline cuts to shot 3 on time (camera exactly on the shot cam) ·
+  Don holds the bottle until the throw · bottle smashed at 15.1 s · cutscene lasts 27.2 s real time (audio 27.06 s) · control returns outside door 28
+- Mission 1 end to end: pet store → E takes the dog → dog released at the Perros house → 3 crew spawn → real punch (virtual gamepad) 60→38 HP →
+  crew beaten → back to Don → **MISSION PASSED, wallet = $300**
+- Armed civilians: forced gun branch → pistol drawn + Confront; forced fist branch → no gun + Confront
+- Visual review: 12 rendered cutscene frames checked against the storyboard (fixed: giant mouth scale bug, hourglass plant, shot-5 framing, head pitch in shot 3, blown-out robe)
+
+### Implemented
+- **Don Culo flat:** north wing of Sunset Palms carved open behind door 28 (generic box-subtraction tool), hinged green door, red walls + 80s dark wood wainscot,
+  terracotta floor, filthy green carpet (dirt, blood splats + smear), 14 trash bags, cans/bottles/pizza boxes, orange velour couch with striped blanket,
+  CRT TV, coffee table, kitchenette + 80s fridge, plant by the door, sunburst mirror, poster, photos, spinning ceiling fan, warm lighting.
+- **Don Culo model:** light olive skin, black moustache, long black ponytail, yellow straw hat with red crown/band, crooked twisted teeth (upper + lower), light-blue
+  robe with sash/lapels/pockets, red sandals, green beer bottle in the LEFT hand, angry brows, beer drool. Jaw + mouth driven by lip sync.
+- **Cutscene (Timeline + Cinemachine):** `Assets/_Project/Data/Cutscene_DonCulo.playable` — audio track = owner's `Assets/donculo.mp3`, Cinemachine shot track with
+  6 shots (0–4.2 door bust · 4.2–8.6 let in/show around · 8.6–12.6 mess + pointing · 12.6–14.5 close, arms up · 14.5–20 over Don's shoulder, bottle thrown at the
+  wall behind the player, smash at 15.1 · 20–27.4 from behind both, Don turns and points: go get the dog). Handheld noise, slow camera drift, letterbox bars.
+  Actor performances are keyframed (`CutsceneActor`) with automatic walk cycles, voice-driven "improvised" body agitation, poses stepped at 20 fps for a slight
+  rotoscoped feel, and lip sync baked from the recording's loudness from 2.0 s. Fade back to gameplay, camera snaps behind the player.
+- **Mission 1 "Don Culo: Get the Dog"** (`Mission_DonCuloIntro`, checkpoints, fail on death → retry from checkpoint): ring door 28 → cutscene → drive to
+  **Paws & Claws** pet store (replaces the laundromat) → E to take the dog → dog follows / rides in the passenger seat → **Perros crew house** (north row, graffiti,
+  red door) → E to let the dog loose at the doorstep → 3 crew members spill out and brawl → return to Don at door 28 → **$300**.
+- Systems added: `MissionManager`/`MissionBase` (objective text, marker beam + ring, HUD arrow with distance), `PlayerWallet` + cash HUD, `PlayerMelee`
+  (LMB/RT jab with soft-lock), `EnemyBrawler` (chase, punch, stagger, KO by fists or car), `DogCompanion`, HUD banner MISSION PASSED/FAILED/WASTED.
+- **Civilians:** 10 pedestrian looks with more skin-tone variety, including more Black residents. Aggressive civilians now 50/50 when provoked: pull a pistol +
+  signature line ("Wrong county, wrong day, homie!") and shoot (hit chance falls with distance, gunfire scares everyone), or fistfight. Choice is personality-
+  based only. Civilians take damage (punches/gunfire) and can be knocked out.
+
+### Decisions made overnight (owner asleep) — easy to change
+- Shot 5 follows the written instruction ("behind Don, player's face"); bottle is thrown at the wall *behind the player* so the throw is readable in that framing.
+- Shot 6 starts like storyboard panel 6 (both from behind, facing the stain) then Don turns and points (written instruction).
+- Rival crew named "Perros" (from Don's line); no subtitles for the cutscene (lines are in the recording only).
+- "Famous line" wasn't specified → `NPCLines.SignatureLine` (one constant, change freely).
+- Character animation is keyframed poses on the primitive rigs (no imported Animator clips exist yet); Timeline drives audio + cameras, actors are sampled from it.

@@ -65,6 +65,7 @@ SetupProjectLayersAndAreas();
             var lighting = BuildLighting(out var dayNight);
             BuildGroundAndRoads();
             BuildBlocks();
+            BuildDonCuloFlat();
             BuildBeach();
             BuildBoundariesAndSkyline();
             BuildStreetFurniture();
@@ -75,6 +76,8 @@ SetupProjectLayersAndAreas();
             BuildHUD(player);
             BuildNavMesh();
             BuildPopulation();
+            BuildDonCuloCutscene();
+            BuildMissionOne();
 
             dayNight.nightEmissiveMaterials = new[] { Mat("WindowLit", new Color(0.12f, 0.14f, 0.18f), 0.95f, 0.1f, new Color(1.1f, 0.8f, 0.45f)),
                 Mat("NeonPink", new Color(1f, 0.2f, 0.6f), 0.8f, 0, new Color(6f, 0.6f, 3f)),
@@ -441,7 +444,13 @@ SetupProjectLayersAndAreas();
             // Alley behind the gun store.
             Box("AlleyD", t, new Vector3(-2, Curb + 0.012f, -33), new Vector3(24, 0.02f, 5), Mat("AlleyAsphalt", new Color(0.24f, 0.23f, 0.22f), 0.2f), false);
             Box("Dumpster", t, new Vector3(-8, Curb + 0.7f, -33), new Vector3(2, 1.4f, 1.2f), Mat("Dumpster", new Color(0.15f, 0.35f, 0.2f), 0.3f, 0.4f));
-            Building("Laundromat", t, new Vector3(-2, Curb, -62), 0f, new Vector3(20, 4f, 30), Style(new Color(0.98f, 0.9f, 0.7f), new Color(0.2f, 0.4f, 0.8f), 4f));
+            // Paws & Claws pet store (mission 1: pick up the dog) — faces the south road.
+            var petS = Style(new Color(0.55f, 0.85f, 0.95f), new Color(0.95f, 0.55f, 0.2f), 4.5f);
+            petS.awning = true; petS.awningMat = Mat("AwningOrange", new Color(0.95f, 0.55f, 0.15f), 0.3f);
+            Building("PawsAndClaws_PetStore", t, new Vector3(-2, Curb, -72), 180f, new Vector3(20, 4.5f, 14), petS);
+            Label3D("PAWS & CLAWS", t, new Vector3(-2, Curb + 5.3f, -79.4f), 0f, 1.1f, new Color(1f, 0.75f, 0.3f), TextAnchor.MiddleCenter, 2f);
+            NeonFrame(t, new Vector3(-2, Curb + 5.3f, -79.5f), 12f, 1.6f, 0f, Mat("NeonYellow", new Color(1f, 0.85f, 0.2f), 0.8f, 0, new Color(6f, 4.5f, 0.6f)));
+            Label3D("PET SUPPLIES  ·  PUPPIES", t, new Vector3(-2, Curb + 2.2f, -79.6f), 0f, 0.35f, new Color(1f, 1f, 1f), TextAnchor.MiddleCenter, 1.5f);
             for (int i = 0; i < 5; i++) Palm(t, new Vector3(-10 + i * 12, Curb, -9));
         }
 
@@ -738,13 +747,43 @@ SetupProjectLayersAndAreas();
             var hud = canvasGo.AddComponent<HUDController>();
             hud.interactor = player.GetComponent<PlayerInteractor>();
             hud.health = player.GetComponent<PlayerHealth>();
-            hud.promptText = UIText(canvasGo.transform, "Prompt", new Vector2(0.5f, 0.18f), new Vector2(900, 60), 30, TextAnchor.MiddleCenter, Color.white);
-            hud.clockText = UIText(canvasGo.transform, "Clock", new Vector2(0.93f, 0.94f), new Vector2(240, 60), 40, TextAnchor.MiddleRight, Color.white);
-            hud.healthText = UIText(canvasGo.transform, "Health", new Vector2(0.07f, 0.06f), new Vector2(260, 50), 30, TextAnchor.MiddleLeft, new Color(0.5f, 1f, 0.55f));
-            hud.speedText = UIText(canvasGo.transform, "Speed", new Vector2(0.9f, 0.1f), new Vector2(360, 110), 46, TextAnchor.MiddleRight, Color.white);
+            var gameplay = new GameObject("Gameplay", typeof(RectTransform));
+            gameplay.transform.SetParent(canvasGo.transform, false);
+            var grt = (RectTransform)gameplay.transform; grt.anchorMin = Vector2.zero; grt.anchorMax = Vector2.one; grt.offsetMin = grt.offsetMax = Vector2.zero;
+            hud.gameplayGroup = gameplay;
+            var g = gameplay.transform;
+            hud.promptText = UIText(g, "Prompt", new Vector2(0.5f, 0.18f), new Vector2(900, 60), 30, TextAnchor.MiddleCenter, Color.white);
+            hud.clockText = UIText(g, "Clock", new Vector2(0.93f, 0.94f), new Vector2(240, 60), 40, TextAnchor.MiddleRight, Color.white);
+            hud.cashText = UIText(g, "Cash", new Vector2(0.93f, 0.885f), new Vector2(300, 56), 40, TextAnchor.MiddleRight, new Color(0.55f, 0.9f, 0.55f));
+            hud.cashText.text = "$0";
+            hud.healthText = UIText(g, "Health", new Vector2(0.07f, 0.06f), new Vector2(260, 50), 30, TextAnchor.MiddleLeft, new Color(0.5f, 1f, 0.55f));
+            hud.speedText = UIText(g, "Speed", new Vector2(0.9f, 0.1f), new Vector2(360, 110), 46, TextAnchor.MiddleRight, Color.white);
+            hud.objectiveText = UIText(g, "Objective", new Vector2(0.5f, 0.1f), new Vector2(1400, 60), 30, TextAnchor.MiddleCenter, new Color(1f, 0.92f, 0.6f));
+            hud.objectiveArrow = UIText(g, "ObjectiveArrow", new Vector2(0.5f, 0.93f), new Vector2(80, 80), 56, TextAnchor.MiddleCenter, new Color(1f, 0.85f, 0.2f)).rectTransform;
+            hud.objectiveArrow.GetComponent<Text>().text = "▲";
+            hud.arrowDistanceText = UIText(g, "ObjectiveDistance", new Vector2(0.5f, 0.875f), new Vector2(200, 40), 24, TextAnchor.MiddleCenter, new Color(1f, 0.9f, 0.5f));
+            hud.controlsText = UIText(g, "Controls", new Vector2(0.13f, 0.88f), new Vector2(480, 220), 18, TextAnchor.UpperLeft, new Color(1, 1, 1, 0.8f));
+            hud.controlsText.text = "SUNDOWN COUNTY — prototype\nWASD move · Shift sprint · Alt walk · Space jump\nCtrl crouch · RMB aim · LMB punch · Wheel zoom · C recenter · V wide\nF enter/exit car · E interact/talk · L headlights · Space handbrake\nHold T fast-forward time · Esc free mouse, click to recapture";
+            // Outside the gameplay group (visible during cutscenes too).
             hud.noticeText = UIText(canvasGo.transform, "Notice", new Vector2(0.5f, 0.82f), new Vector2(1400, 80), 34, TextAnchor.MiddleCenter, new Color(1f, 0.85f, 0.4f));
-            hud.controlsText = UIText(canvasGo.transform, "Controls", new Vector2(0.13f, 0.88f), new Vector2(480, 220), 18, TextAnchor.UpperLeft, new Color(1, 1, 1, 0.8f));
-            hud.controlsText.text = "SUNDOWN COUNTY — prototype\nWASD move · Shift sprint · Alt walk · Space jump\nCtrl crouch · RMB aim · Wheel zoom · C recenter · V wide\nF enter/exit car · E interact · L headlights · Space handbrake\nHold T fast-forward time · Esc free mouse, click to recapture";
+            hud.bannerText = UIText(canvasGo.transform, "Banner", new Vector2(0.5f, 0.62f), new Vector2(1400, 220), 72, TextAnchor.MiddleCenter, new Color(1f, 0.8f, 0.25f));
+            hud.bannerText.gameObject.SetActive(false);
+            Image Bar(string name, bool top)
+            {
+                var go = new GameObject(name, typeof(RectTransform));
+                go.transform.SetParent(canvasGo.transform, false);
+                var rt = (RectTransform)go.transform;
+                rt.anchorMin = new Vector2(0, top ? 1 : 0); rt.anchorMax = new Vector2(1, top ? 1 : 0); rt.pivot = new Vector2(0.5f, top ? 1 : 0);
+                rt.sizeDelta = new Vector2(0, 0); rt.anchoredPosition = Vector2.zero;
+                var img = go.AddComponent<Image>(); img.color = Color.black; img.raycastTarget = false;
+                return img;
+            }
+            hud.letterboxTop = Bar("LetterboxTop", true);
+            hud.letterboxBottom = Bar("LetterboxBottom", false);
+            var fadeGo = new GameObject("Fade", typeof(RectTransform));
+            fadeGo.transform.SetParent(canvasGo.transform, false);
+            var frt = (RectTransform)fadeGo.transform; frt.anchorMin = Vector2.zero; frt.anchorMax = Vector2.one; frt.offsetMin = frt.offsetMax = Vector2.zero;
+            hud.fade = fadeGo.AddComponent<Image>(); hud.fade.color = new Color(0, 0, 0, 0); hud.fade.raycastTarget = false;
         }
 
         static Text UIText(Transform parent, string name, Vector2 anchor, Vector2 size, int fontSize, TextAnchor align, Color color)

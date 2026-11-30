@@ -13,6 +13,8 @@ namespace SundownCounty.NPC
             "Is it me or is it hot?", "My landlord is a lizard. Literally.", "I'm not wearing pants under this. Have a good one!",
             "You lost? Everybody's lost here.",
         };
+        /// <summary>The line armed civilians shout when they pull a gun (one recognisable catchphrase).</summary>
+        public const string SignatureLine = "Wrong county, wrong day, homie!";
         public static readonly string[] Rude = { "Keep walkin', tourist.", "What're you lookin' at?", "Don't talk to me.", "Ugh. You again." };
         public static readonly string[] Bumped = { "Watch it, pal!", "Hey! I'm walkin' here!", "Rude!", "Excuse YOU!", "Ow, my coffee!" };
         public static readonly string[] Provoked = { "You wanna go? Let's go!", "Touch me again. I dare you.", "I got a cousin in the Navy!", "That's IT, buddy!" };

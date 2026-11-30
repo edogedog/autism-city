@@ -156,7 +156,7 @@ namespace SundownCounty.EditorTools
                 new Vector3(-66, Curb, 46), new Vector3(-52, Curb, 44),          // apartment courtyard
                 new Vector3(CoastX + 15f, Curb, -45f),                           // Ferris wheel queue
                 new Vector3(CoastX + 22f, Curb, 10f), new Vector3(CoastX + 20f, Curb, 62f), // beach
-                new Vector3(-2, Curb, -45.5f),                                   // laundromat
+                new Vector3(-5, Curb, -80.4f),                                   // pet store front
             });
             pn.benchSeats.AddRange(BenchSeats);
 
@@ -202,13 +202,16 @@ namespace SundownCounty.EditorTools
         {
             string dir = PrefabFolder + "/Pedestrians";
             EnsureFolder(dir);
-            Color[] skins = { new Color(0.95f, 0.8f, 0.68f), new Color(0.82f, 0.62f, 0.48f), new Color(0.6f, 0.42f, 0.3f), new Color(0.4f, 0.27f, 0.19f), new Color(0.88f, 0.7f, 0.55f) };
+            // Skin tones: a diverse Florida town with a strong share of Black residents (dark tones first).
+            Color[] skins = { new Color(0.24f, 0.15f, 0.1f), new Color(0.33f, 0.21f, 0.14f), new Color(0.42f, 0.27f, 0.18f), new Color(0.28f, 0.18f, 0.12f),
+                              new Color(0.55f, 0.37f, 0.25f), new Color(0.68f, 0.5f, 0.35f), new Color(0.78f, 0.6f, 0.42f), new Color(0.92f, 0.76f, 0.64f),
+                              new Color(0.38f, 0.24f, 0.16f), new Color(0.85f, 0.68f, 0.52f) };
             Color[] shirts = { new Color(0.95f, 0.35f, 0.55f), new Color(1f, 0.82f, 0.25f), new Color(0.2f, 0.7f, 0.7f), new Color(0.95f, 0.95f, 0.92f),
                                new Color(1f, 0.55f, 0.2f), new Color(0.55f, 0.85f, 0.3f), new Color(0.15f, 0.2f, 0.45f), new Color(0.55f, 0.35f, 0.75f) };
             Color[] pants = { new Color(0.8f, 0.72f, 0.55f), new Color(0.25f, 0.35f, 0.6f), new Color(0.12f, 0.12f, 0.14f), new Color(0.9f, 0.9f, 0.88f), new Color(0.35f, 0.45f, 0.3f) };
             Color[] hair = { new Color(0.08f, 0.06f, 0.05f), new Color(0.35f, 0.22f, 0.12f), new Color(0.85f, 0.7f, 0.4f), new Color(0.6f, 0.6f, 0.6f), new Color(0.6f, 0.25f, 0.1f) };
             var result = new List<GameObject>();
-            for (int i = 0; i < 8; i++)
+            for (int i = 0; i < 10; i++)
             {
                 var root = new GameObject("Pedestrian_" + i);
                 var agent = root.AddComponent<NavMeshAgent>();
@@ -237,6 +240,16 @@ namespace SundownCounty.EditorTools
 
                 var ai = root.AddComponent<PedestrianAI>();
                 ai.anim = anim; ai.bubble = bubble;
+                // Hidden pistol in the right hand (armed civilians pull it 50/50 when provoked) + muzzle flash.
+                var gun = Group("Pistol", anim.rightArm, new Vector3(0, -0.66f, 0.04f));
+                var gunMat = Mat("PistolBlack", new Color(0.08f, 0.08f, 0.09f), 0.6f, 0.7f);
+                Box("Slide", gun.transform, new Vector3(0, -0.06f, 0), new Vector3(0.04f, 0.2f, 0.06f), gunMat, false);
+                Box("Grip", gun.transform, new Vector3(0, 0.02f, -0.05f), new Vector3(0.035f, 0.06f, 0.1f), gunMat, false);
+                var flash = Group("MuzzleFlash", gun.transform, new Vector3(0, -0.2f, 0));
+                Prim(PrimitiveType.Sphere, "Flash", flash.transform, Vector3.zero, new Vector3(0.12f, 0.2f, 0.12f), Mat("MuzzleFlash", new Color(1f, 0.85f, 0.4f), 0.5f, 0, new Color(8f, 5f, 1.5f)));
+                var fl = flash.AddComponent<Light>(); fl.type = LightType.Point; fl.range = 5f; fl.intensity = 6f; fl.color = new Color(1f, 0.8f, 0.4f); fl.shadows = LightShadows.None;
+                flash.SetActive(false); gun.SetActive(false);
+                ai.pistol = gun; ai.muzzleFlash = flash;
 
                 GameLayers.SetLayerRecursive(root, GameLayers.Pedestrian);
                 trig.layer = 0; // Default: must overlap vehicles, which ignore the Pedestrian layer

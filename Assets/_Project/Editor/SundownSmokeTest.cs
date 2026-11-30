@@ -52,7 +52,7 @@ namespace SundownCounty.EditorTools
         static void OnPlayMode(PlayModeStateChange s)
         {
             if (s != PlayModeStateChange.EnteredPlayMode) return;
-            step = 0; results.Clear(); errors.Clear(); failed = false; maxSpeed = 0;
+            step = 0; results.Clear(); errors.Clear(); failed = false; maxSpeed = 0; afterThrowChecked = false; shotChecked = false;
             startTime = stepStart = (float)EditorApplication.timeSinceStartup;
             Application.logMessageReceived += OnLog;
             // Batch mode has no focused Game view: route all device input to the game regardless of focus.
@@ -202,13 +202,167 @@ namespace SundownCounty.EditorTools
                         Check("Traffic stays upright", carsUpright == trafficStart.Count, $"{carsUpright}/{trafficStart.Count} upright");
                         Check("Pedestrians spawned", pedStart.Count >= 15, $"{pedStart.Count} civilians");
                         Check("Pedestrians walk (>3 m in 10 s)", pedsMoved >= pedStart.Count * 0.5f, $"{pedsMoved}/{pedStart.Count} moved");
+                        Next();
+                    }
+                    break;
+                // ------------------------------------------------ armed civilians: both sides of the 50/50
+                case 12:
+                    {
+                        var pm = Object.FindAnyObjectByType<SundownCounty.NPC.PedestrianManager>();
+                        SundownCounty.NPC.PedestrianAI a = null, b = null;
+                        foreach (var p in pm.Active) if (p && p.IsAlive && p.pistol) { if (!a) a = p; else if (!b) { b = p; break; } }
+                        if (a && b)
+                        {
+                            var src = player.gameObject;
+                            a.drawWeaponChance = 1f; a.Activate(SundownCounty.NPC.Personality.Aggressive);
+                            a.TakeDamage(new SundownCounty.Core.DamageInfo { Amount = 1f, Direction = Vector3.forward, Source = src });
+                            b.drawWeaponChance = 0f; b.Activate(SundownCounty.NPC.Personality.Aggressive);
+                            b.TakeDamage(new SundownCounty.Core.DamageInfo { Amount = 1f, Direction = Vector3.forward, Source = src });
+                            Check("Armed civilian draws pistol (gun branch)", a.IsArmed && a.pistol.activeSelf && a.State == SundownCounty.NPC.PedState.Confront, $"armed={a.IsArmed} pistolVisible={a.pistol.activeSelf} state={a.State}");
+                            Check("Unarmed branch squares up with fists", !b.IsArmed && !b.pistol.activeSelf && b.State == SundownCounty.NPC.PedState.Confront, $"armed={b.IsArmed} state={b.State}");
+                            a.drawWeaponChance = 0.5f; b.drawWeaponChance = 0.5f;
+                            a.Activate(SundownCounty.NPC.Personality.Calm); b.Activate(SundownCounty.NPC.Personality.Calm); // stand down
+                        }
+                        else Check("Armed civilian test", false, "no civilians with pistol props");
+                        Next();
+                    }
+                    break;
+                // ------------------------------------------------ mission 1: doorbell → cutscene
+                case 13:
+                    player.Teleport(new Vector3(-79.4f, 0.2f, 64.9f), Quaternion.identity);
+                    Heal();
+                    Next();
+                    break;
+                case 14:
+                    if (Elapsed < 0.6f) Press();
+                    else if (Elapsed < 0.7f) Press(UnityEngine.InputSystem.Key.E);
+                    else if (Elapsed < 0.8f) Press();
+                    else if (Elapsed > 1.3f)
+                    {
+                        cutscene = SundownCounty.Cinematics.CutsceneDirector.Find("doncul_intro");
+                        Check("Doorbell 28 starts Don Culo cutscene", cutscene && cutscene.IsPlaying && !PlayerInputReader.InputEnabled,
+                            $"playing={(cutscene ? cutscene.IsPlaying : false)} inputEnabled={PlayerInputReader.InputEnabled}");
+                        csStart = (float)EditorApplication.timeSinceStartup - 0.5f;
+                        shotChecked = false; Next();
+                    }
+                    break;
+                case 15:
+                    if (cutscene && cutscene.IsPlaying && !shotChecked && cutscene.CurrentTime > 10.5f)
+                    {
+                        shotChecked = true;
+                        var s3 = cutscene.shots[2].transform.position;
+                        float d = Vector3.Distance(Camera.main.transform.position, s3);
+                        Check("Cinemachine cuts to shot 3 at ~10.5 s", cutscene.CurrentShot == 2 && d < 0.8f, $"shot={cutscene.CurrentShot + 1} camDist={d:0.00} m");
+                        var bottleShown = cutscene.props.bottleInHand.activeInHierarchy;
+                        Check("Don holds the bottle before the throw", bottleShown, $"inHand={bottleShown}");
+                    }
+                    if (cutscene && cutscene.IsPlaying && cutscene.CurrentTime > 15.3f && !afterThrowChecked)
+                    {
+                        afterThrowChecked = true;
+                        Check("Bottle smashed at 15.1 s", !cutscene.props.bottleInHand.activeInHierarchy && cutscene.props.brokenAftermath.activeInHierarchy, $"t={cutscene.CurrentTime:0.00}");
+                    }
+                    if (cutscene && !cutscene.IsPlaying)
+                    {
+                        float dur = (float)EditorApplication.timeSinceStartup - csStart;
+                        var ret = cutscene.playerReturnPoint.position;
+                        Check("Cutscene ends with the audio (~27.4 s)", dur > 26.5f && dur < 29.5f, $"{dur:0.0} s");
+                        Check("Control returns to player outside door 28", PlayerInputReader.InputEnabled && player.enabled && Vector3.Distance(player.transform.position, ret) < 1.5f,
+                            $"input={PlayerInputReader.InputEnabled} motor={player.enabled} dist={Vector3.Distance(player.transform.position, ret):0.0}");
+                        Next();
+                    }
+                    break;
+                case 16:
+                    if (Elapsed > 0.5f)
+                    {
+                        mission = Object.FindAnyObjectByType<SundownCounty.Missions.Mission_DonCuloIntro>();
+                        Check("Mission continues: drive to pet store", mission && mission.Step == 1, $"step={(mission ? mission.Step : -1)}");
+                        player.Teleport(SundownCounty.Missions.WorldLocations.Get("pet_store", Vector3.zero) + Vector3.up * 0.1f, Quaternion.identity);
+                        Next();
+                    }
+                    break;
+                case 17:
+                    if (Elapsed > 0.8f)
+                    {
+                        Check("Arriving at pet store -> pick up dog", mission.Step == 2, $"step={mission.Step}");
+                        player.Teleport(mission.dog.transform.position + new Vector3(0, 0.1f, -1.2f), Quaternion.identity);
+                        Next();
+                    }
+                    break;
+                case 18:
+                    if (Elapsed < 0.5f) Press();
+                    else if (Elapsed < 0.6f) Press(UnityEngine.InputSystem.Key.E);
+                    else if (Elapsed < 0.7f) Press();
+                    else if (Elapsed > 1.2f)
+                    {
+                        Check("E takes the dog", mission.Step == 3 && mission.dog.State == SundownCounty.NPC.DogState.Following, $"step={mission.Step} dog={mission.dog.State}");
+                        var door = SundownCounty.Missions.WorldLocations.Get("rival_house_door", Vector3.zero);
+                        player.Teleport(door + new Vector3(0, 0.1f, -0.5f), Quaternion.identity);
+                        mission.dog.WarpTo(door + new Vector3(1.5f, 0, -2f));
+                        Next();
+                    }
+                    break;
+                case 19:
+                    if (Elapsed < 0.8f) Press();
+                    else if (Elapsed < 0.9f) Press(UnityEngine.InputSystem.Key.E);
+                    else if (Elapsed < 1.0f) Press();
+                    else if (Elapsed > 3.2f)
+                    {
+                        Check("Dog released at the Perros house -> 3 crew spawn", mission.Step == 5 && mission.Enemies.Count == 3, $"step={mission.Step} enemies={mission.Enemies.Count}");
+                        Next();
+                    }
+                    break;
+                case 20: // a real punch (virtual gamepad X) must hurt a crew member
+                    Heal();
+                    if (Elapsed < 0.1f && mission.Enemies.Count > 0)
+                    {
+                        target = mission.Enemies[0];
+                        Vector3 tp = target.transform.position - target.transform.forward * 0.0f;
+                        Vector3 me = tp + (player.transform.position - tp).normalized * 1.0f; me.y = tp.y + 0.05f;
+                        player.Teleport(me, Quaternion.LookRotation(Flat(tp - me)));
+                        pad ??= InputSystem.AddDevice<Gamepad>("SmokeTestPad");
+                        targetHealth = target.Health;
+                    }
+                    else if (Elapsed > 0.3f && Elapsed < 0.4f) InputSystem.QueueStateEvent(pad, new GamepadState().WithButton(GamepadButton.West));
+                    else if (Elapsed > 0.4f && Elapsed < 0.5f) InputSystem.QueueStateEvent(pad, new GamepadState());
+                    else if (Elapsed > 1.0f)
+                    {
+                        Check("Player punch damages a crew member", target && target.Health < targetHealth, $"health {targetHealth:0} -> {(target ? target.Health : -1):0}");
+                        foreach (var e in mission.Enemies)
+                            if (e && e.IsAlive) e.TakeDamage(new SundownCounty.Core.DamageInfo { Amount = 999f, Direction = Vector3.forward, Source = player.gameObject });
+                        Next();
+                    }
+                    break;
+                case 21:
+                    Heal();
+                    if (Elapsed > 0.6f)
+                    {
+                        Check("Crew beaten -> return to Don Culo", mission.Step == 6 && mission.EnemiesDefeated == 3, $"step={mission.Step} defeated={mission.EnemiesDefeated}");
+                        player.Teleport(SundownCounty.Missions.WorldLocations.Get("doncul_door", Vector3.zero) + new Vector3(0, 0.1f, 1.2f), Quaternion.identity);
+                        Next();
+                    }
+                    break;
+                case 22:
+                    if (Elapsed > 2.5f)
+                    {
+                        var wallet = player.GetComponent<SundownCounty.Economy.PlayerWallet>();
+                        var mm = SundownCounty.Missions.MissionManager.Instance;
+                        Check("Mission passed, Don pays $300", mm && mm.Completed.Contains("doncul_intro") && wallet && wallet.Money == 300, $"completed={(mm ? mm.Completed.Contains("doncul_intro") : false)} money={(wallet ? wallet.Money : -1)}");
                         Check("No errors/exceptions during play", errors.Count == 0, errors.Count == 0 ? "clean log" : errors[0]);
                         Finish();
                     }
                     break;
             }
-            if ((float)EditorApplication.timeSinceStartup - startTime > 120f) { Check("Timeout", false, "test took > 120 s"); Finish(); }
+            if ((float)EditorApplication.timeSinceStartup - startTime > 240f) { Check("Timeout", false, $"test took > 240 s (stuck at step {step})"); Finish(); }
         }
+
+        static SundownCounty.Cinematics.CutsceneDirector cutscene;
+        static SundownCounty.Missions.Mission_DonCuloIntro mission;
+        static SundownCounty.Combat.EnemyBrawler target;
+        static float csStart, targetHealth;
+        static bool shotChecked, afterThrowChecked;
+        static Gamepad pad;
+
+        static void Heal() { var h = player ? player.GetComponent<PlayerHealth>() : null; if (h) h.Heal(1000f); }
 
         static Vector3 Flat(Vector3 v) => new Vector3(v.x, 0, v.z);
 
@@ -222,6 +376,7 @@ namespace SundownCounty.EditorTools
             sb.AppendLine(failed ? "[SmokeTest] OVERALL: FAIL" : "[SmokeTest] OVERALL: PASS");
             Debug.Log(sb.ToString());
             if (kb != null) InputSystem.RemoveDevice(kb);
+            if (pad != null) { InputSystem.RemoveDevice(pad); pad = null; }
             EditorApplication.ExitPlaymode();
             if (Application.isBatchMode) EditorApplication.Exit(failed ? 1 : 0);
         }

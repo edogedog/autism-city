@@ -66,6 +66,17 @@ namespace SundownCounty.CameraSystem
         public void SetOnFoot() { vehicle = null; transitionBlend = 0f; }
         public float Yaw => yaw;
 
+        /// <summary>Place the camera behind a target immediately (after cutscenes / respawns) — no swoop from the old spot.</summary>
+        public void SnapBehind(Transform t)
+        {
+            yaw = t.eulerAngles.y; pitch = 12f; recentering = false;
+            pivot = t.position + Vector3.up * pivotHeight; pivotVel = Vector3.zero;
+            currentHeight = pivotHeight; currentDistance = distance;
+            transitionBlend = 1f;
+            Quaternion rot = Quaternion.Euler(pitch, yaw, 0);
+            transform.SetPositionAndRotation(pivot + rot * Vector3.back * distance, rot);
+        }
+
         void LateUpdate()
         {
             if (!target || !input) return;
