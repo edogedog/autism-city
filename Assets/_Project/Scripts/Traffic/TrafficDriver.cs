@@ -18,8 +18,14 @@ namespace SundownCounty.Traffic
 
         public bool IsStuck => stuckTime > 15f;
         public bool IsFlipped => flippedTime > 3f;
+        /// <summary>Strayed far from its lane/turn path (missed a turn, pushed off the road) for a while.</summary>
+        public bool IsOffRoute => offRouteTime > 3f;
+        /// <summary>Approaching a dead end: the manager recycles it if unseen instead of making it U-turn.</summary>
+        public bool NearDeadEnd { get; private set; }
         public bool Released { get; private set; }  // carjacked / no longer traffic
         public bool WaitingAtSignal { get; private set; }
+        /// <summary>Random right-of-way rank: in a standoff only the higher-priority car creeps forward.</summary>
+        public float Priority { get; private set; }
 
         VehicleController car;
         TrafficNetwork net;
@@ -28,9 +34,45 @@ namespace SundownCounty.Traffic
         bool turning;
         readonly List<Vector3> path = new List<Vector3>();
         int pathIdx;
-        float stuckTime, flippedTime, blockedByCarTime, nudgeUntil;
+        float stuckTime, flippedTime, blockedByCarTime, nudgeUntil, offRouteTime;
+        float OuterLane => net.laneOffsets[net.laneOffsets.Length - 1];
+
+        /// <summary>Dead ends need the full road width to U-turn: approach and leave in the outer lane.</summary>
+        void PrepareForJunction()
+        {
+            if (net.junctions[to].deadEnd) { laneOff = OuterLane; nextLaneOff = OuterLane; }
+            else if (net.junctions[next].deadEnd) nextLaneOff = OuterLane;
+        }
         System.Random rng;
         readonly RaycastHit[] hits = new RaycastHit[16];
+
+        public static readonly List<TrafficDriver> All = new List<TrafficDriver>();
+        void OnEnable() { if (!All.Contains(this)) All.Add(this); }
+        void OnDisable() { All.Remove(this); }
+        float reverseUntil, staticHangTime, lastSteer;
+        public bool Turning => turning;
+        public int FromJ => from; public int ToJ => to;
+
+        /// <summary>Gate at the stop line: exit lane clear, and left turns yield to oncoming traffic.</summary>
+        bool CanEnterJunction()
+        {
+            Vector3 dIn = net.Dir(from, to), dOut = net.Dir(to, next);
+            Vector3 exit = net.LaneStart(to, next, nextLaneOff);
+            foreach (var o in All)
+            {
+                if (o == this || !o.IsDriving) continue;
+                Vector3 op = o.transform.position;
+                // Don't block the box: someone stopped right where we'd exit.
+                if (Flat(op - exit).sqrMagnitude < 16f && o.car.SpeedKmh < 5f) return false;
+                // Left turn (cross.y < 0) yields to oncoming cars approaching or crossing the same junction.
+                if (Vector3.Cross(dIn, dOut).y < -0.5f && o.to == to && !o.turning && Vector3.Dot(net.Dir(o.from, o.to), dIn) < -0.9f)
+                {
+                    float d = Flat(op - net.junctions[to].position).magnitude;
+                    if (d < 32f && !o.WaitingAtSignal) return false;
+                }
+            }
+            return true;
+        }
 
         void Awake()
         {
@@ -41,10 +83,12 @@ namespace SundownCounty.Traffic
         public void Begin(TrafficNetwork network, int a, int b, float lane)
         {
             net = network; from = a; to = b; laneOff = lane;
-            Released = false; turning = false; stuckTime = flippedTime = 0;
+            Released = false; turning = false; stuckTime = flippedTime = offRouteTime = 0; NearDeadEnd = false;
+            Priority = Random.value;
             cruiseSpeed = Random.Range(10.5f, 13.5f);
             next = net.PickNext(from, to, rng);
             nextLaneOff = net.laneOffsets[rng.Next(net.laneOffsets.Length)];
+            PrepareForJunction();
             path.Clear(); path.Add(net.LaneEnd(from, to, laneOff)); pathIdx = 0;
             car.HasDriver = true;
             enabled = true;
@@ -92,22 +136,43 @@ namespace SundownCounty.Traffic
                 }
                 else if (distToEnd < 2.5f)
                 {
-                    net.BuildTurn(from, to, next, laneOff, nextLaneOff, path);
-                    pathIdx = 0; turning = true;
+                    if (CanEnterJunction())
+                    {
+                        net.BuildTurn(from, to, next, laneOff, nextLaneOff, path);
+                        pathIdx = 0; turning = true;
+                    }
+                    else { desired = 0f; holding = true; }   // yielding counts like waiting at a light
                 }
                 if (distToEnd < 18f) desired = Mathf.Min(desired, Mathf.Lerp(turnSpeed, cruiseSpeed, distToEnd / 18f));
+                NearDeadEnd = net.junctions[to].deadEnd && distToEnd < 30f;
+                // Off-route: far from the lane line (sideways) or well past the stop line without turning.
+                Vector3 laneStart = net.LaneStart(from, to, laneOff); laneStart.y = 0;
+                Vector3 rel = pos - laneStart;
+                float lateral = Mathf.Abs(Vector3.Dot(rel, TrafficNetwork.RightOf(dir)));
+                bool off = lateral > 8f || distToEnd < -8f;
+                offRouteTime = off ? offRouteTime + Time.deltaTime : 0f;
+                LogOffRoute();
             }
             else
             {
-                while (pathIdx < path.Count - 1 && Flat(path[pathIdx] - pos).sqrMagnitude < 9f) pathIdx++;
-                if (pathIdx >= path.Count - 1 && Flat(path[path.Count - 1] - pos).sqrMagnitude < 9f)
+                // A waypoint counts as reached when close OR already behind the car (no circling back for a missed point).
+                Vector3 fwdFlat = Flat(transform.forward).normalized;
+                while (pathIdx < path.Count - 1 && (Flat(path[pathIdx] - pos).sqrMagnitude < 9f || Vector3.Dot(Flat(path[pathIdx]) - pos, fwdFlat) < 0f)) pathIdx++;
+                Vector3 last = Flat(path[path.Count - 1]);
+                bool lastReached = Flat(last - pos).sqrMagnitude < 9f || (pathIdx >= path.Count - 1 && Vector3.Dot(last - pos, net.Dir(to, next)) < 0.5f);
+                if (pathIdx >= path.Count - 1 && lastReached)
                 {
                     // Entered the next road.
                     from = to; to = next; laneOff = nextLaneOff; turning = false;
                     next = net.PickNext(from, to, rng);
                     nextLaneOff = net.laneOffsets[rng.Next(net.laneOffsets.Length)];
+                    PrepareForJunction();
                     path.Clear(); path.Add(net.LaneEnd(from, to, laneOff)); pathIdx = 0;
                 }
+                float nearestPathDist = float.MaxValue;
+                for (int i = Mathf.Max(0, pathIdx - 1); i < path.Count; i++) nearestPathDist = Mathf.Min(nearestPathDist, Flat(path[i] - pos).magnitude);
+                offRouteTime = nearestPathDist > 10f ? offRouteTime + Time.deltaTime : 0f;
+                LogOffRoute();
             }
 
             // Obstacle ahead (cars, people, player): only dynamic things, never kerbs/poles.
@@ -128,15 +193,16 @@ namespace SundownCounty.Traffic
                 var other = hits[i].rigidbody ? hits[i].rigidbody.GetComponent<TrafficDriver>() : null;
                 // Deadlock breaker: while nudging, ignore other traffic cars (never people or the player).
                 if (nudging && other) continue;
-                if (hits[i].distance < nearest) { nearest = hits[i].distance; nearestDriver = other; }
+                if (hits[i].distance < nearest) { nearest = hits[i].distance; nearestDriver = other; lastBlocker = c.name + "@" + hits[i].distance.ToString("0.0"); }
             }
+            if (nearest == float.MaxValue) lastBlocker = "-";
             if (nearest < float.MaxValue) desired = Mathf.Min(desired, Mathf.Sqrt(2f * 6f * Mathf.Max(0f, nearest - 2.5f)));
 
             // Queue propagation: stuck behind someone waiting for a green = also waiting for a green.
             bool queued = nearest < 4f && nearestDriver && nearestDriver.WaitingAtSignal;
             WaitingAtSignal = holding || queued;
             // A real standoff: blocked by another traffic car that is NOT just waiting for the light.
-            bool standoff = nearest < 3f && nearestDriver && !nearestDriver.WaitingAtSignal && !redAhead;
+            bool standoff = nearest < 3f && nearestDriver && !nearestDriver.WaitingAtSignal && !redAhead && Priority > nearestDriver.Priority;
             blockedByCarTime = standoff ? blockedByCarTime + Time.deltaTime : 0f;
             if (blockedByCarTime > 5f && !nudging) { nudgeUntil = Time.time + 2.5f; blockedByCarTime = 0f; nudging = true; }
             if (nudging && !redAhead) desired = Mathf.Max(desired, 3f);
@@ -147,6 +213,17 @@ namespace SundownCounty.Traffic
             float angle = Mathf.Atan2(local.x, Mathf.Max(local.z, 0.1f)) * Mathf.Rad2Deg;
             float maxSteer = car.definition ? car.definition.maxSteerAngle : 32f;
             car.Steer = Mathf.Clamp(angle / maxSteer, -1f, 1f);
+
+            // Hung up on something static (pole, kerb, another car's flank): back up with opposite lock, then retry.
+            bool pushing = car.Throttle > 0.3f && speed < 0.3f && nearest == float.MaxValue && !WaitingAtSignal;
+            staticHangTime = pushing ? staticHangTime + Time.deltaTime : 0f;
+            if (staticHangTime > 2.5f) { reverseUntil = Time.time + 1.6f; staticHangTime = 0f; lastSteer = car.Steer; }
+            if (Time.time < reverseUntil)
+            {
+                car.Handbrake = false; car.Throttle = -0.7f; car.Steer = -lastSteer;
+                stuckTime += Time.deltaTime;
+                return;
+            }
 
             // Longitudinal control (negative throttle = brake while rolling forward).
             if (desired < 0.4f && speed < 1.5f) { car.Throttle = 0f; car.Handbrake = true; }
@@ -163,6 +240,23 @@ namespace SundownCounty.Traffic
             stuckTime = (speed < 0.3f && !WaitingAtSignal) ? stuckTime + Time.deltaTime : 0f;
             flippedTime = transform.up.y < 0.3f ? flippedTime + Time.deltaTime : 0f;
         }
+
+        public float StuckTime => stuckTime;
+        void LogOffRoute()
+        {
+            if (offRouteTime > 0.3f && !loggedOffRoute && DebugLog) { loggedOffRoute = true; Debug.Log($"[TrafficDebug] OFFROUTE t={Time.time:0.0} {Diagnose()} lastCollision={lastCollision}"); }
+            if (offRouteTime == 0f) loggedOffRoute = false;
+        }
+        string lastBlocker = "-", lastCollision = "-";
+        bool loggedOffRoute;
+        public static bool DebugLog;
+        void OnCollisionEnter(Collision c)
+        {
+            if (c.collider.name.Contains("Road") || c.collider.name.Contains("Ground")) return;
+            lastCollision = $"{c.collider.name}(v={c.relativeVelocity.magnitude:0.0} t={Time.time:0.0} turning={turning})";
+        }
+        /// <summary>Debug summary for tests/logs.</summary>
+        public string Diagnose() => $"{name} pos=({transform.position.x:0},{transform.position.z:0}) {from}->{to}->{next} turning={turning} lane={laneOff} speed={car.ForwardSpeed:0.0} thr={car.Throttle:0.00} hb={car.Handbrake} waitSig={WaitingAtSignal} blocker={lastBlocker} stuck={stuckTime:0.0} up={transform.up.y:0.00}";
 
         Vector3 LookAhead(Vector3 pos, float dist)
         {

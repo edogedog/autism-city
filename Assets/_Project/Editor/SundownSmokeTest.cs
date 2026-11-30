@@ -40,10 +40,17 @@ namespace SundownCounty.EditorTools
         }
 
         [MenuItem("Sundown County/Run Smoke Test (play mode)", priority = 21)]
-        public static void Run()
+        public static void Run() => RunFocus("");
+
+        /// <summary>Quick focused run (e.g. "robbery") that skips straight to one feature.</summary>
+        public static void RunRobbery() => RunFocus("robbery");
+        public static void RunTraffic() => RunFocus("traffic");
+
+        public static void RunFocus(string focus)
         {
             EditorSceneManager.OpenScene(SundownWorldBuilder.ScenePath);
             SessionState.SetBool(Key, true);
+            SessionState.SetString("Sundown.SmokeTest.Focus", focus);
             EditorApplication.playModeStateChanged -= OnPlayMode;
             EditorApplication.playModeStateChanged += OnPlayMode;
             EditorApplication.EnterPlaymode();
@@ -60,6 +67,8 @@ namespace SundownCounty.EditorTools
             InputSystem.settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
             kb = InputSystem.AddDevice<Keyboard>("SmokeTestKeyboard");
             kb.MakeCurrent();
+            if (SessionState.GetString("Sundown.SmokeTest.Focus", "") == "robbery") step = 90;
+            if (SessionState.GetString("Sundown.SmokeTest.Focus", "") == "traffic") step = 95;
             EditorApplication.update += Tick;
         }
 
@@ -405,6 +414,70 @@ namespace SundownCounty.EditorTools
                     {
                         var w = weapons.Current;
                         Check("R reloads from reserve", w.mag == w.def.magSize && w.reserve == w.def.startReserve - 3, $"mag {w.mag}, reserve {w.reserve}");
+                        // Into the Sunny Mart, facing the clerk.
+                        clerk = Object.FindAnyObjectByType<SundownCounty.Economy.StoreRobbery>();
+                        Vector3 cpos = clerk.transform.position;
+                        Vector3 stand = new Vector3(4.6f, 0.2f, 16.2f);
+                        player.Teleport(stand, Quaternion.LookRotation(Flat(cpos - stand)));
+                        Object.FindAnyObjectByType<SundownCounty.CameraSystem.ThirdPersonCamera>().SnapBehind(player.transform);
+                        moneyBefore = player.GetComponent<SundownCounty.Economy.PlayerWallet>().Money;
+                        Next();
+                    }
+                    break;
+                // ------------------------------------------------ focused traffic soak (60 s, log anything stuck)
+                case 95:
+                    SundownCounty.Traffic.TrafficDriver.DebugLog = true;
+                    if (Elapsed - lastDiag > 10f)
+                    {
+                        lastDiag = Elapsed;
+                        var tm = Object.FindAnyObjectByType<SundownCounty.Traffic.TrafficManager>();
+                        int st = 0;
+                        foreach (var d in tm.Active) if (d && d.StuckTime > 5f) { st++; Debug.Log("[SmokeTest] STUCK " + d.Diagnose()); }
+                        Debug.Log($"[SmokeTest] t={Elapsed:0} active={tm.Active.Count} stuck>5s={st}");
+                        if (Elapsed > 60f) { Check("Traffic soak: nothing stuck at 60 s", st == 0, $"{st} stuck"); Finish(); }
+                    }
+                    break;
+                // ------------------------------------------------ focused robbery setup
+                case 90:
+                    if (Elapsed > 1.5f)
+                    {
+                        weapons = player.GetComponent<SundownCounty.Weapons.PlayerWeapons>();
+                        weapons.Give(weapons.catalog[0]);
+                        pad ??= InputSystem.AddDevice<Gamepad>("SmokeTestPad");
+                        clerk = Object.FindAnyObjectByType<SundownCounty.Economy.StoreRobbery>();
+                        Vector3 st = new Vector3(4.6f, 0.2f, 16.2f);
+                        player.Teleport(st, Quaternion.LookRotation(Flat(clerk.transform.position - st)));
+                        Object.FindAnyObjectByType<SundownCounty.CameraSystem.ThirdPersonCamera>().SnapBehind(player.transform);
+                        moneyBefore = player.GetComponent<SundownCounty.Economy.PlayerWallet>().Money;
+                        step = 26; stepStart = (float)EditorApplication.timeSinceStartup; lastDiag = 0;
+                    }
+                    break;
+                // ------------------------------------------------ Sunny Mart robbery (hold aim on the clerk)
+                case 26:
+                    {
+                        Heal();
+                        Vector3 head = clerk.transform.position + Vector3.up * 1.6f;
+                        player.transform.rotation = Quaternion.LookRotation(Flat(head - player.transform.position));
+                        Object.FindAnyObjectByType<SundownCounty.CameraSystem.ThirdPersonCamera>().AimAt(head);
+                        InputSystem.QueueStateEvent(pad, new GamepadState { leftTrigger = 1f });
+                        if (Elapsed - lastDiag > 1f) { lastDiag = Elapsed; Debug.Log($"[SmokeTest] t={Elapsed:0.0} clerk {clerk.Diagnose()} drops={clerk.DropsGiven}"); }
+                        if (Elapsed > 0.6f && Elapsed < 0.7f && clerk.State == SundownCounty.Economy.ClerkState.Idle)
+                            Object.FindAnyObjectByType<SundownCounty.CameraSystem.ThirdPersonCamera>().SnapBehind(player.transform);
+                        if (clerk.State == SundownCounty.Economy.ClerkState.Emptied || Elapsed > 12f)
+                        {
+                            InputSystem.QueueStateEvent(pad, new GamepadState());
+                            Check("Aiming at the clerk robs the store (6 cash drops)", clerk.DropsGiven == 6 && clerk.State == SundownCounty.Economy.ClerkState.Emptied,
+                                $"drops={clerk.DropsGiven} state={clerk.State} after {Elapsed:0.0}s");
+                            player.Teleport(new Vector3(7.0f, 0.2f, 16.7f), Quaternion.identity);
+                            Next();
+                        }
+                    }
+                    break;
+                case 27:
+                    if (Elapsed > 1.0f)
+                    {
+                        int now = player.GetComponent<SundownCounty.Economy.PlayerWallet>().Money;
+                        Check("Walking over the cash collects it", now >= moneyBefore + 6 * 45, $"${moneyBefore} -> ${now}");
                         Check("No errors/exceptions during play", errors.Count == 0, errors.Count == 0 ? "clean log" : errors[0]);
                         Finish();
                     }
@@ -421,6 +494,9 @@ namespace SundownCounty.EditorTools
         static Gamepad pad;
         static SundownCounty.Weapons.PlayerWeapons weapons;
         static float carHealth;
+        static SundownCounty.Economy.StoreRobbery clerk;
+        static int moneyBefore;
+        static float lastDiag;
 
         static void Heal() { var h = player ? player.GetComponent<PlayerHealth>() : null; if (h) h.Heal(1000f); }
 

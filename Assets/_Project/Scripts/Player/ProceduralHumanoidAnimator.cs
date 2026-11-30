@@ -19,6 +19,8 @@ namespace SundownCounty.Player
         public System.Func<float> speedSource;
         /// <summary>Hold the right arm up as if aiming (armed NPCs).</summary>
         public bool aimOverride;
+        /// <summary>Both hands up (surrendering / being robbed).</summary>
+        public bool handsUp;
 
         PlayerMotor motor;
         float punchUntil;
@@ -49,6 +51,7 @@ namespace SundownCounty.Player
             if (swim) { armL = Mathf.Sin(Time.time * 4f) * 80f - 90f; armR = Mathf.Sin(Time.time * 4f + Mathf.PI) * 80f - 90f; legL = s * 20; legR = -s * 20; }
             if (air) { armL = armR = -35f; legL = -20f; legR = 15f; }
             if (((motor && motor.IsAiming) || aimOverride) && !swim) armR = -85f;
+            if (handsUp) { armL = -165f + Mathf.Sin(Time.time * 14f) * 4f; armR = -165f - Mathf.Sin(Time.time * 13f) * 4f; }
             if (Time.time < punchUntil) { armR = -95f; if (rightArm) rightArm.localRotation = Quaternion.Euler(-95f, 0, 0); }
 
             Apply(leftArm, armL); Apply(rightArm, armR); Apply(leftLeg, legL); Apply(rightLeg, legR);

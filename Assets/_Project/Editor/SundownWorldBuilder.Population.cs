@@ -85,6 +85,14 @@ namespace SundownCounty.EditorTools
             foreach (float z in RoadsZ)
                 foreach (var seg in Segments(MinX, RoadsX[RoadsX.Length - 1], RoadsX, gap))
                     RoadVolume(t, new Vector3((seg.x + seg.y) / 2, 0, z), new Vector3(seg.y - seg.x, 3f, RoadHalf * 2));
+            // Perimeter roads.
+            var px = new List<float>(RoadsX); px.Insert(0, PerimX);
+            foreach (float pz in new[] { -PerimZ, PerimZ })
+                foreach (var seg in Segments(PerimX, RoadsX[RoadsX.Length - 1], px.ToArray(), gap))
+                    RoadVolume(t, new Vector3((seg.x + seg.y) / 2, 0, pz), new Vector3(seg.y - seg.x, 3f, RoadHalf * 2));
+            var pzs = new List<float>(RoadsZ); pzs.Insert(0, -PerimZ); pzs.Add(PerimZ);
+            foreach (var seg in Segments(-PerimZ, PerimZ, pzs.ToArray(), gap))
+                RoadVolume(t, new Vector3(PerimX, 0, (seg.x + seg.y) / 2), new Vector3(RoadHalf * 2, 3f, seg.y - seg.x));
         }
 
         static void RoadVolume(Transform parent, Vector3 center, Vector3 size)
@@ -119,13 +127,23 @@ namespace SundownCounty.EditorTools
             {
                 var zs = new List<float> { -edgeZ }; zs.AddRange(RoadsZ); zs.Add(edgeZ);
                 for (int i = 0; i + 1 < zs.Count; i++)
-                    Link(J(x, zs[i], i == 0), J(x, zs[i + 1], i + 1 == zs.Count - 1));
+                    Link(J(x, zs[i], false), J(x, zs[i + 1], false));
             }
             foreach (float z in RoadsZ)
             {
                 var xs = new List<float> { edgeX }; xs.AddRange(RoadsX);
                 for (int i = 0; i + 1 < xs.Count; i++)
-                    Link(J(xs[i], z, i == 0), J(xs[i + 1], z, false));
+                    Link(J(xs[i], z, false), J(xs[i + 1], z, false));
+            }
+            // Perimeter loop: north/south frontage roads and the west road join every street end.
+            foreach (float pz in new[] { -edgeZ, edgeZ })
+            {
+                var xs = new List<float> { edgeX }; xs.AddRange(RoadsX);
+                for (int i = 0; i + 1 < xs.Count; i++) Link(J(xs[i], pz, false), J(xs[i + 1], pz, false));
+            }
+            {
+                var zs = new List<float> { -edgeZ }; zs.AddRange(RoadsZ); zs.Add(edgeZ);
+                for (int i = 0; i + 1 < zs.Count; i++) Link(J(edgeX, zs[i], false), J(edgeX, zs[i + 1], false));
             }
 
             // Civilian network: sidewalk waypoints, hangouts outside businesses, bench seats.

@@ -38,9 +38,14 @@ namespace SundownCounty.Core
         Vector3 Carjack();
     }
 
+    /// <summary>Crimes the wanted system cares about (severity roughly increasing).</summary>
+    public enum CrimeType { Gunfire, Assault, Carjack, VehicleDamage, Robbery, Murder, AttackCop, KillCop }
+
     /// <summary>Global, decoupled game events. Systems subscribe instead of referencing each other.</summary>
     public static class GameEvents
     {
+        public static event Action<CrimeType, Vector3, GameObject> Crime;     // (type, where, perpetrator)
+        public static void RaiseCrime(CrimeType type, Vector3 pos, GameObject perp) => Crime?.Invoke(type, pos, perp);
         public static event Action<string> CutsceneStarted, CutsceneFinished;
         public static void RaiseCutsceneStarted(string id) => CutsceneStarted?.Invoke(id);
         public static void RaiseCutsceneFinished(string id) => CutsceneFinished?.Invoke(id);

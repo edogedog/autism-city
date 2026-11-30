@@ -201,6 +201,7 @@ namespace SundownCounty.Weapons
             StartCoroutine(Flash(muzzle));
             GameEvents.RaiseDanger(transform.position, 35f, gameObject);
             ShotFired?.Invoke(transform.position, gameObject);
+            GameEvents.RaiseCrime(CrimeType.Gunfire, transform.position, gameObject);
             Changed?.Invoke();
             if (Current.mag == 0 && Current.reserve > 0) TryReload();
         }

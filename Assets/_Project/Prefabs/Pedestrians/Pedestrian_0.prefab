@@ -2050,6 +2050,7 @@ MonoBehaviour:
   strideFrequency: 1.6
   maxSwing: 38
   aimOverride: 0
+  handsUp: 0
 --- !u!114 &7707058194798016504
 MonoBehaviour:
   m_ObjectHideFlags: 0

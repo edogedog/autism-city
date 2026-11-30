@@ -66,6 +66,16 @@ namespace SundownCounty.CameraSystem
         public void SetOnFoot() { vehicle = null; transitionBlend = 0f; }
         public float Yaw => yaw;
 
+        /// <summary>Point the camera's crosshair at a world position (scripted aim, tests, lock-on).</summary>
+        public void AimAt(Vector3 worldPoint)
+        {
+            Vector3 d = worldPoint - transform.position;
+            if (d.sqrMagnitude < 0.01f) return;
+            yaw = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg;
+            pitch = Mathf.Clamp(-Mathf.Asin(Mathf.Clamp(d.normalized.y, -1f, 1f)) * Mathf.Rad2Deg, minPitch, maxPitch);
+            lastManualLook = Time.time;
+        }
+
         /// <summary>Weapon recoil: kick the view up (and a little sideways).</summary>
         public void AddRecoil(float pitchUp, float yawJitter)
         {

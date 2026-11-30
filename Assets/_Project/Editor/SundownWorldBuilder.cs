@@ -32,6 +32,9 @@ namespace SundownCounty.EditorTools
         static readonly float[] RoadsZ = { -90f, 0f, 90f };      // east-west roads
         const float RoadHalf = 6f, Sidewalk = 3f, Curb = 0.15f;
         const float MinX = -138f, MaxZ = 135f;
+        // Perimeter loop roads: centre lines at z = ±PerimZ and x = PerimX; blocks stop at their inner edge.
+        const float PerimZ = 128f, PerimX = -130f;
+        const float BlockMinX = PerimX + RoadHalf, BlockMaxZ = PerimZ - RoadHalf;
         const float CoastX = 66f; // east edge of Ocean Drive's sidewalk
 
         static Transform world;
@@ -66,6 +69,7 @@ SetupProjectLayersAndAreas();
             BuildGroundAndRoads();
             BuildBlocks();
             BuildDonCuloFlat();
+            BuildSunnyMartInterior();
             BuildBeach();
             BuildBoundariesAndSkyline();
             BuildStreetFurniture();
@@ -189,6 +193,24 @@ SetupProjectLayersAndAreas();
                     Crosswalk(g, new Vector3(x - RoadHalf - 1.8f, 0, z), true, white);
                     if (!coast) Crosswalk(g, new Vector3(x + RoadHalf + 1.8f, 0, z), true, white);
                 }
+            // Perimeter frontage roads (along the freeway walls and the west sound wall): every street end joins a
+            // loop, so traffic never has to U-turn in a cul-de-sac.
+            float px1 = RoadsX[RoadsX.Length - 1] + RoadHalf;
+            foreach (float pz in new[] { -PerimZ, PerimZ })
+            {
+                Box("Road_Perimeter_" + pz, g, new Vector3((PerimX - RoadHalf + px1) / 2, -0.048f, pz), new Vector3(px1 - (PerimX - RoadHalf), 0.1f, RoadHalf * 2), asphalt);
+                foreach (var seg in Segments(PerimX + RoadHalf, RoadsX[RoadsX.Length - 1] - RoadHalf, RoadsX, RoadHalf))
+                {
+                    Box("CenterL", g, new Vector3((seg.x + seg.y) / 2, 0.007f, pz - 0.12f), new Vector3(seg.y - seg.x, 0.01f, 0.12f), yellow, false);
+                    Box("CenterR", g, new Vector3((seg.x + seg.y) / 2, 0.007f, pz + 0.12f), new Vector3(seg.y - seg.x, 0.01f, 0.12f), yellow, false);
+                }
+            }
+            Box("Road_PerimeterWest", g, new Vector3(PerimX, -0.047f, 0), new Vector3(RoadHalf * 2, 0.1f, PerimZ * 2 + RoadHalf * 2), asphalt);
+            foreach (var seg in Segments(-PerimZ + RoadHalf, PerimZ - RoadHalf, RoadsZ, RoadHalf))
+            {
+                Box("CenterL", g, new Vector3(PerimX - 0.12f, 0.006f, (seg.x + seg.y) / 2), new Vector3(0.12f, 0.01f, seg.y - seg.x), yellow, false);
+                Box("CenterR", g, new Vector3(PerimX + 0.12f, 0.006f, (seg.x + seg.y) / 2), new Vector3(0.12f, 0.01f, seg.y - seg.x), yellow, false);
+            }
             MarkStatic(g.gameObject);
         }
 
@@ -225,11 +247,11 @@ SetupProjectLayersAndAreas();
 
         static List<Block> AllBlocks()
         {
-            var xs = new List<float> { MinX };
+            var xs = new List<float> { BlockMinX };
             foreach (var x in RoadsX) { xs.Add(x - RoadHalf); xs.Add(x + RoadHalf); }
-            var zs = new List<float> { -MaxZ };
+            var zs = new List<float> { -BlockMaxZ };
             foreach (var z in RoadsZ) { zs.Add(z - RoadHalf); zs.Add(z + RoadHalf); }
-            zs.Add(MaxZ);
+            zs.Add(BlockMaxZ);
             var list = new List<Block>();
             // xs: MinX, -106,-94, -26,-14, 54,66  -> cells between consecutive pairs (skip road interiors)
             for (int i = 0; i + 1 < xs.Count - 1; i += 2)
@@ -617,7 +639,7 @@ SetupProjectLayersAndAreas();
             float off = RoadHalf + 1.2f;
             int n = 0;
             foreach (float x in RoadsX)
-                for (float z = -MaxZ + 10; z < MaxZ; z += 32f)
+                for (float z = -MaxZ + 20; z < MaxZ - 15; z += 32f) // keep dead-end turnarounds clear
                 {
                     if (NearRoad(z, RoadsZ, RoadHalf + 8)) continue;
                     bool left = (n++ % 2) == 0;

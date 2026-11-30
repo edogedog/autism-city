@@ -42,6 +42,7 @@ namespace SundownCounty.Vehicles
                 Vector3 eject = ai.Carjack();
                 GameEvents.RaiseCarjacked(gameObject, eject, who);
                 GameEvents.RaiseDanger(transform.position, 14f, who);
+                GameEvents.RaiseCrime(CrimeType.Carjack, transform.position, who);
             }
             var motor = who.GetComponent<PlayerMotor>();
             var cc = who.GetComponent<CharacterController>();

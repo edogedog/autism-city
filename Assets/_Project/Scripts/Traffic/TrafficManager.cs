@@ -49,7 +49,8 @@ namespace SundownCounty.Traffic
                 if (d.Released) { active.RemoveAt(i); continue; } // player's now; leave it in the world
                 float dist = Vector3.Distance(d.transform.position, pp);
                 bool unseen = !Visible(d.gameObject);
-                if ((dist > despawnDistance && unseen) || ((d.IsStuck || d.IsFlipped) && unseen && dist > 30f))
+                bool broken = d.IsStuck || d.IsFlipped || d.IsOffRoute || d.NearDeadEnd;
+                if ((dist > despawnDistance && unseen) || (broken && unseen && dist > 12f))
                     Despawn(i);
             }
             if (active.Count < targetCount) TrySpawn(false);
@@ -83,6 +84,7 @@ namespace SundownCounty.Traffic
                 float lane = net.laneOffsets[rng.Next(net.laneOffsets.Length)];
                 Vector3 s = net.LaneStart(a, b, lane), e = net.LaneEnd(a, b, lane);
                 if (Vector3.Dot(e - s, net.Dir(a, b)) < 8f) continue;
+                if (net.junctions[b].deadEnd) continue; // never spawn heading into a dead end
                 Vector3 pos = Vector3.Lerp(s, e, (float)(0.1 + rng.NextDouble() * 0.6));
                 float dist = Vector3.Distance(pos, pp);
                 float min = initial ? 20f : spawnMinDistance;
@@ -108,19 +110,23 @@ namespace SundownCounty.Traffic
         void Spawn(Vector3 pos, int a, int b, float lane)
         {
             TrafficDriver d = null;
+            Vector3 dir = net.Dir(a, b);
+            Vector3 p = pos + Vector3.up * 0.15f;
+            Quaternion r = Quaternion.LookRotation(dir);
             if (pool.Count > 0) { int k = rng.Next(pool.Count); d = pool[k]; pool.RemoveAt(k); }
             else
             {
+                // Instantiate directly at the spawn pose: an interpolated Rigidbody moved via its transform afterwards
+                // can snap back to where it was created (this once stacked every car at the origin).
                 var prefab = carPrefabs[rng.Next(carPrefabs.Length)];
-                var go = Instantiate(prefab, transform);
+                var go = Instantiate(prefab, p, r, transform);
                 d = go.GetComponent<TrafficDriver>();
                 if (!d) d = go.AddComponent<TrafficDriver>();
             }
-            Vector3 dir = net.Dir(a, b);
-            var t = d.transform;
-            t.SetPositionAndRotation(pos + Vector3.up * 0.15f, Quaternion.LookRotation(dir));
-            d.gameObject.SetActive(true);
             var rb = d.GetComponent<Rigidbody>();
+            d.transform.SetPositionAndRotation(p, r);
+            rb.position = p; rb.rotation = r;
+            d.gameObject.SetActive(true);
             rb.linearVelocity = dir * 7f; rb.angularVelocity = Vector3.zero;
             var vc = d.GetComponent<VehicleController>(); vc.Repair();
             d.Begin(net, a, b, lane);

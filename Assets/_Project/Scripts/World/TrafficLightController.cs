@@ -12,7 +12,7 @@ namespace SundownCounty.World
     /// </summary>
     public class TrafficLightController : MonoBehaviour
     {
-        public float greenTime = 12f, yellowTime = 3f, allRedTime = 1.5f;
+        public float greenTime = 12f, yellowTime = 3f, allRedTime = 2.5f;
         public Renderer[] nsRed, nsYellow, nsGreen, ewRed, ewYellow, ewGreen;
         public static readonly List<TrafficLightController> All = new List<TrafficLightController>();
 

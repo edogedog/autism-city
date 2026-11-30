@@ -90,3 +90,16 @@
 - Shop: E at Sundown Arms → panel with prices/owned state; 1–4 buys gun or a magazine; E/Esc leaves; movement frozen while shopping.
 - HUD: crosshair, ammo/reserve/RELOADING, shop panel.
 - Traffic: honest stuck detection (only waiting at a red counts as legit; queues behind a red propagate), deadlock breaker (blocked by a non-waiting traffic car >5 s → creep 2.5 s ignoring cars, never through a red, never through people).
+
+## Session 3c — Sunny Mart robbery, traffic overhaul (soak-tested)
+- Verified: full smoke test **38/38 PASS**; focused robbery test (6 drops in 5.6 s, $484 collected); **60 s traffic soak: 0 stuck**.
+- Sunny Mart is enterable: carved interior with tiled floor, fluorescent lights, 3 product aisles, glowing coolers, counter/register/lottery,
+  cigarette wall, clerk. **Robbery:** aim a gun at the clerk inside → hands up + pleading, a cash stack every second while you keep aiming
+  (6 × $45–95), stop aiming → "I'm calling the cops!"; shoot the clerk → no payout. Store refills after 4 min. Raises Robbery/Murder crimes.
+- New `GameEvents.Crime` (Gunfire, Assault, Carjack, Robbery, Murder…) for the wanted system; `CashPickup` (walk over to collect).
+- **Traffic bugs found by a new 60 s soak test and fixed:**
+  1. All initially spawned cars appeared at the world origin and exploded apart (interpolated Rigidbody moved via transform) → instantiate at pose + set rb.position.
+  2. Dead-end U-turns failed (cars drove into walls / off the map) → **perimeter frontage roads** now join every street end into loops (no dead ends).
+  3. Missed turn waypoints caused circling → waypoints behind the car count as passed; off-route cars (>8–10 m) are recycled when unseen.
+  4. Intersection jams → left turns yield to oncoming traffic, "don't block the box" exit check, all-red 2.5 s, standoff right-of-way, reverse-and-retry when hung on static obstacles.
+- Street lamps moved out of the old dead-end turnarounds. Smoke test has focused modes: `RunRobbery`, `RunTraffic`.
